@@ -1,6 +1,0 @@
-\section{Approach}
-\label{sec:approach}
-
-We plan to implement this system in C++20 and CUDA on a GPU enabled TACC node. We will split our team into pairs with one primarily focusing on the CPU code implementation, and one primarily focusing on GPU code implementation. Within the CPU subteam, one member will focus on feature matching, and the other on transform estimation. For feature extraction, we will evaluate candidate algorithms such as ORB and SIFT before finalizing the feature matching and RANSAC-based homography pipeline. For the GPU subteam, one member will focus on Gaussian blending, and the other on Laplacian blending. Specifically, the pipeline will break down into separable Gaussian downsampling kernels, Laplacian band decomposition, multi-band mask blending, and parallel image reconstruction. Some uncertainties we have is regarding the interface between CPU and GPU, which we plan to address with careful system design anticipating integration issues.
-
-More generally, we will have many different tasks throughout this project apart from the code including system design and architecture, testing and validation, dataset curation, workflow tracking, and presentation/report preparation. We plan on keeping a flexible team, with each member assuming different responsibilities at different points in the project based on which area needs work. 

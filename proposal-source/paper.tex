@@ -1,4 +1,4 @@
-\documentclass[10pt,letterpaper]{article}
+\documentclass[11pt,letterpaper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[margin=0.62in,top=0.55in,bottom=0.55in]{geometry}
 \usepackage{libertine}
@@ -40,16 +40,17 @@
 \noindent
 \textbf{ECE379K Project Proposal} \\
 \textbf{Project Title:} GPU-Accelerated Multiresolution Image Stitcher \\
-\textbf{Team Members:} Krish Parikh (kpp656), Dowon Lee (dl38997), Tyler Brannon (twb945), Advaith Iyer (ai6955)
+\textbf{Team Members:} Krish Parikh (kpp656), Aiden (Dowon) Lee (dl38997), Tyler Brannon (twb945), Advaith Iyer (ai6955)
 
-\section{1. Project Overview}
+\section{1. What we are building}
+
 We are building a multiresolution image stitching system that takes multiple overlapping photographs of a large scene and merges them into a single high-resolution, seamless panoramic image up to 10 times faster than existing tools by offloading the heavy blending work to graphics processors.
 
-Today, merging overlapping images into seamless wide-angle panoramas is essential for applications ranging from satellite mapping and drone surveillance to biomedical microscopy and virtual reality. However, creating a flawless composite requires blending fine textures and broad colors across image boundaries to prevent visible seams and blurring that may cause an image to look fragmented. On standard single threaded computer processors, this image blending process is painfully slow, taking several seconds or even minutes per high-resolution photo set. This latency is a mere annoyance in many applications, but can be safety critical for real-time applications such as in robot assisted telesurgery, where doctors need a live video stream of these high resolution panoramic images to ensure successful and safe operations.
+Today, merging overlapping images into seamless wide-angle panoramas is essential for applications ranging from satellite mapping to biomedical microscopy, where it is difficult to get wide angles at very high resolution. However, creating a flawless composite image requires blending image boundaries to prevent visible seams and blurring that may cause an image to look fragmented. On standard single threaded CPUs, this image blending process is painfully slow, taking several seconds or even minutes per high-resolution photo set. This is a mere annoyance in many applications, but can be safety critical for real-time applications such as in robot assisted telesurgery, where doctors need a live video stream of these high resolution panoramic images to ensure successful and safe operations.
 
-At the end of this project, we will deliver a CPU-GPU system that can stitch an input image set at a lower latency and higher throughput over single threaded machines. Our target is to achieve at least a 6$\times$ speedup over an optimized multi-threaded processor baseline and at least a 15$\times$ speedup over a single-threaded baseline when stitching 4K images (approx. 8 megapixels), processing pairs of 4K images in under 100 milliseconds ($>80$ megapixels/second) with zero visual seam artifacts.
+At the end of this project, we will deliver a CPU-GPU system that can stitch an input image set at faster speeds and volumes than traditional single threaded machines. Our target is to achieve at least a 3$\times$ speedup over a single-threaded baseline when stitching 4K images (approx. 8 megapixels) with zero visual seam artifacts.
 
-\section{2. Team Overview \& Responsibilities} 
+\section{2. Who is doing what} 
 \noindent
 \begin{tabularx}{\textwidth}{@{}l X@{}}
 \toprule
@@ -57,7 +58,7 @@ At the end of this project, we will deliver a CPU-GPU system that can stitch an 
 \midrule
 Krish Parikh (kpp656) & Builds and tests the GPU Gaussian pyramid blending library (Oct 22). Gathers testing data set (Oct 5). \\
 \addlinespace[1pt]
-Dowon Lee (dl38997) & Builds and tests the multicore CPU feature detection and matching pipeline (Oct 22). Orchestrates benchmarking suite (Nov 10). \\
+Aiden (Dowon) Lee (dl38997) & Builds and tests the multicore CPU feature detection and matching pipeline (Oct 22). Orchestrates benchmarking suite (Nov 10). \\
 \addlinespace[1pt]
 Tyler Brannon (twb945) & Builds and tests the GPU Laplacian pyramid blending library (Oct 22). Plans and runs scaling experiments on pipeline (Nov 24). \\
 \addlinespace[1pt]
@@ -67,8 +68,8 @@ Advaith Iyer (ai6955) & Builds and tests the multicore CPU perspective alignment
 
 \vspace{3pt}
 \begin{itemize}
-    \item \textbf{Shared Responsibilities} We will jointly architect the system design (shared memory layout and CPU-GPU interface), debug the initial end-to-end integration connecting CPU alignment to GPU blending, and collaborate on writing the final report and presentation.
-    \item \textbf{Dependencies} The CPU subsystem and GPU subsystem can be developed independently as long as a clear schema for the interface is established because if each side knows what format they will recieve their data, they can treat the other as a black box for development purposes. Within the subsystems, the work is again parallel with no dependencies so long as internal subsystem interfaces are clear. We plan to establish these schemas during our system architecture design completed by Oct 5. The development as a whole is dependent on having test data/images to work on. To address this, we will have gathered our test data and derived synthetic test vectors for each interface by Oct 5. Integration and final testing of the full pipeline requires all development to be complete. We plan to allot over a month for integration and debug an issues that arise. For this, we will ensure each subsystem is developed by Oct 22. 
+    \item \textbf{Shared Responsibilities} We will jointly architect the system design (shared memory layout and CPU-GPU interface), integrate and test the end-to-end pipeline, and collaborate on writing the final report and presentation.
+    \item \textbf{Dependencies} The CPU subsystem and GPU subsystem can be developed independently as long as a clear schema for the interface is established because if each side knows what format they will recieve their data, they can treat the other as a black box for development purposes. Within the subsystems, the work is again parallel with no dependencies so long as internal subsystem interfaces are clear. We plan to establish these schemas during our system architecture design completed by Oct 5. The development as a whole is dependent on having test data/images to work on. To address this, we will have gathered our test data and derived synthetic test vectors for each interface by Oct 5. Finally, we plan to complete our subystems by Oct 22 to allot over a month for integration and debug any issues that arise.
     \item \textbf{Timeline}
     General task deadlines below:
     \begin{itemize}
@@ -86,7 +87,7 @@ Advaith Iyer (ai6955) & Builds and tests the multicore CPU perspective alignment
 \noindent
 \begin{tabularx}{\textwidth}{@{}p{1.85in} p{2.10in} X@{}}
 \toprule
-\textbf{Risk} & \textbf{Warning Marker} & \textbf{Mitigation Plan} \\
+	\textbf{What could go wrong} & \textbf{Early Warning Sign} & \textbf{Mitigation Plan} \\
 \midrule
 Memory transfer overhead between CPU and GPU dominates runtime. & Profile transfer rate based on synthetic test vectors by \textbf{Oct 5}. & Re-evaluate interface and data encoding scheme between CPU-GPU and reduce data transfer amount \\
 \addlinespace[2pt]
@@ -100,12 +101,12 @@ Lack of adequate testing images & Attempt to collect sample full dataset of test
 \noindent
 \textbf{Reduced scope:} If major setbacks occur we will reduce the project scope to accelerating the multiresolution blending engine on pre-aligned image sets on a single local GPU. Rather than building the full end-to-end automatic feature detection and alignment pipeline, we will use aligned images and focus all engineering efforts on maximizing GPU throughput and scalability with higher resolution images.
 
-\section{Resources}
+\section{What will we need}
 \begin{itemize}
     \item \textbf{Machines:}
     \begin{itemize}
-        \item Some group members have laptops with NVIDIA GPUs that can be used for local development, rapid testing, and initial microbenchmarking.
-        \item We will need access to TACC GPU nodes (Lonestar6 or Vista with NVIDIA A100/GH200 GPUs; approx. 1 node, 5--10 node-hours total for final multi-GPU and high-memory scaling experiments).
+        \item Some group members have laptops with NVIDIA GPUs that can be used for local development and initial testing.
+        \item We will need access to TACC GPU nodes (Lonestar6 or Vista with NVIDIA A100/GH200 GPUs; approx. 1 node, 5--10 node-hours total for final multi-GPU and high-memory scaling experiments), for which our coursse allocation will suffice.
     \end{itemize}
     \item \textbf{Software:}
     \begin{itemize}
