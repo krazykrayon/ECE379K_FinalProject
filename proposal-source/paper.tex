@@ -50,6 +50,8 @@ Today, merging overlapping images into seamless wide-angle panoramas is essentia
 
 At the end of this project, we will deliver a CPU-GPU system that can stitch an input image set at faster speeds and volumes than traditional single threaded machines. Our target is to achieve at least a 3$\times$ speedup over a single-threaded baseline when stitching 4K images (approx. 8 megapixels).
 
+Feature detection, matching, and perspective alignment are irregular, branch-heavy tasks over a small set of keypoints, which CPUs handle efficiently with their strong single-thread performance and large caches. Multiresolution blending, by contrast, applies the same pyramid operations uniformly across every pixel in the image, a regular, massively data-parallel workload that maps directly onto a GPU's thousands of cores. By keeping each stage on the hardware best suited to it rather than forcing the whole pipeline onto one processor, we avoid paying the CPU's serial bottleneck on the blending stage or the GPU's poor branch handling on the alignment stage.
+
 \section{2. Who is doing what} 
 \noindent
 \begin{tabularx}{\textwidth}{@{}l X@{}}
@@ -80,8 +82,6 @@ Advaith Iyer (ai6955) & Builds and tests the multicore CPU perspective alignment
 	\item \textbf{Dec 1--6:} Final presentation, live demonstration, and project report submission (All).
     \end{itemize}
 \end{itemize}
-
-\newpage
 
 \section{3. What could go wrong}
 \noindent
