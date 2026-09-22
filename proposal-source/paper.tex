@@ -48,35 +48,11 @@ We are building a multiresolution image stitching system that takes multiple ove
 
 Today, merging overlapping images into seamless wide-angle panoramas is essential for applications ranging from satellite mapping to biomedical microscopy, where it is difficult to get wide angles at very high resolution. However, creating a flawless composite image requires blending image boundaries to prevent visible seams and blurring that may cause an image to look fragmented. On standard single threaded CPUs, this image blending process is painfully slow, taking several seconds or even minutes per high-resolution photo set. This is a mere annoyance in many applications, but can be safety critical for real-time applications such as in robot assisted telesurgery, where doctors need a live video stream of these high resolution panoramic images to ensure successful and safe operations.
 
-At the end of this project, we will deliver a CPU-GPU system that can stitch an input image set at faster speeds and volumes than traditional single threaded machines. Our target is to achieve at least a 7$\times$ speedup over a single-threaded baseline when stitching 4K images (approx. 8 megapixels).
+At the end of this project, we will deliver a CPU-GPU system that can stitch an input image set at faster speeds and volumes than traditional single threaded machines. Our target is to achieve at least a 3$\times$ speedup over a single-threaded baseline when stitching 4K images (approx. 8 megapixels).
 
-\subsection*{Why CPU + GPU}
-\noindent
 Feature detection, matching, and perspective alignment are irregular, branch-heavy tasks over a small set of keypoints, which CPUs handle efficiently with their strong single-thread performance and large caches. Multiresolution blending, by contrast, applies the same pyramid operations uniformly across every pixel in the image, a regular, massively data-parallel workload that maps directly onto a GPU's thousands of cores. By keeping each stage on the hardware best suited to it rather than forcing the whole pipeline onto one processor, we avoid paying the CPU's serial bottleneck on the blending stage or the GPU's poor branch handling on the alignment stage.
 
-\subsection*{Benchmark Context}
-
-\noindent
-To ground our target against current published results, we reference a recent parallel/GPU image stitching study on the same image resolution we are targeting.\footnote{\textit{Accelerated Image Stitching via Parallel Computing for UAV Applications}, AIAA SciTech 2025. \url{https://ddonle.com/docs/AIAA_Scitech_Paper_2025_HPC.pdf}}
-
-\vspace{2pt}
-\noindent
-\begin{tabularx}{\textwidth}{@{}X>{\raggedright\arraybackslash}p{1.55in}@{}}
-\toprule
-\textbf{Metric} & \textbf{Value} \\
-\midrule
-Reference single-threaded CPU baseline (64 $\times$ 4K frames, 3840$\times$2160) & 205 s total ($\approx$3.2 s/frame) \\
-Reference paper's parallel speedup (8-core MPI, CPU only) & 7$\times$ (27 s) \\
-Reference paper's additional GPU speedup (stacked on top of CPU parallelism) & $\approx$2$\times$ further reduction \\
-\textbf{Our target speedup} (single GPU vs.\ our own single-threaded baseline, 4K/$\sim$8MP images) & \textbf{$\geq$7$\times$} \\
-\bottomrule
-\end{tabularx}
-
-\vspace{2pt}
-\noindent
-Our 7$\times$ target is a conservative floor relative to this baseline: the reference study reaches roughly 14$\times$ cumulative speedup once CPU parallelism and GPU acceleration are combined, so we see meaningful room to exceed our target once the pipeline is fully optimized. A stretch goal for us is to beat the roughly 14x speedup achieved in this paper.
-
-\section{2. Who is doing what}
+\section{2. Who is doing what} 
 \noindent
 \begin{tabularx}{\textwidth}{@{}l X@{}}
 \toprule
@@ -107,8 +83,6 @@ Advaith Iyer (ai6955) & Builds and tests the multicore CPU perspective alignment
     \end{itemize}
 \end{itemize}
 
-\newpage
-
 \section{3. What could go wrong}
 \noindent
 \begin{tabularx}{\textwidth}{@{}p{1.85in} p{2.10in} X@{}}
@@ -132,7 +106,7 @@ Lack of adequate testing images & Attempt to collect sample full dataset of test
     \item \textbf{Machines:}
     \begin{itemize}
         \item Some group members have laptops with NVIDIA GPUs that can be used for local development and initial testing.
-        \item We will need access to TACC GPU nodes (Lonestar6 or Vista with NVIDIA A100/GH200 GPUs; approx. 1 node, 5--10 node-hours total for final multi-GPU and high-memory scaling experiments), for which our course allocation will suffice.
+        \item We will need access to TACC GPU nodes (Lonestar6 or Vista with NVIDIA A100/GH200 GPUs; approx. 1 node, 5--10 node-hours total for final multi-GPU and high-memory scaling experiments), for which our coursse allocation will suffice.
     \end{itemize}
     \item \textbf{Software:}
     \begin{itemize}

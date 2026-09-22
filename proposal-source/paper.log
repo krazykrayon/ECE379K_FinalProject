@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.28 (MiKTeX 25.12) (preloaded format=pdflatex 2026.9.21)  21 SEP 2026 19:51
+This is pdfTeX, Version 3.141592653-2.6-1.40.28 (MiKTeX 25.12) (preloaded format=pdflatex 2026.9.21)  21 SEP 2026 20:08
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -754,91 +754,8 @@ LaTeX Font Info:    Font shape `U/ntxexa/m/n' will be
 (Font)              scaled to size 8.0pt on input line 51.
 LaTeX Font Info:    Font shape `U/ntxexa/m/n' will be
 (Font)              scaled to size 6.1pt on input line 51.
-LaTeX Font Info:    Font shape `OT1/LinuxLibertineT-TLF/m/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `OT1/LinuxLibertineT-TLF/m/n' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `OT1/LinuxLibertineT-TLF/m/n' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `OML/nxlmi/m/it' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `OML/nxlmi/m/it' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `OML/nxlmi/m/it' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `LMS/ntxsy/m/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `LMS/ntxsy/m/n' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `LMS/ntxsy/m/n' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `LMX/ntxexx/m/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `LMX/ntxexx/m/n' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `LMX/ntxexx/m/n' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxmia/m/it' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxmia/m/it' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxmia/m/it' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxsym/m/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxsym/m/n' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxsym/m/n' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxsyc/m/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxsyc/m/n' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxsyc/m/n' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxexa/m/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxexa/m/n' will be
-(Font)              scaled to size 6.6pt on input line 60.
-LaTeX Font Info:    Font shape `U/ntxexa/m/n' will be
-(Font)              scaled to size 5.5pt on input line 60.
-LaTeX Font Info:    Font shape `OT1/LinuxLibertineT-TLF/m/it' will be
-(Font)              scaled to size 9.0pt on input line 60.
-LaTeX Font Info:    Trying to load font information for OT1+LinuxLibertineMonoT
--TLF on input line 60.
-
-(C:\Users\tybra\AppData\Local\Programs\MiKTeX\tex/latex/libertine\ot1linuxliber
-tinemonot-tlf.fd
-File: OT1LinuxLibertineMonoT-TLF.fd 2019/05/20 (autoinst) Font definitions for 
-OT1/LinuxLibertineMonoT-TLF.
-)
-LaTeX Font Info:    Font shape `OT1/LinuxLibertineMonoT-TLF/m/n' in size <9> no
-t available
-(Font)              Font shape `OT1/LinuxLibertineMonoT-TLF/regular/n' tried in
-stead on input line 60.
-LaTeX Font Info:    Font shape `OT1/LinuxLibertineMonoT-TLF/regular/n' will be
-(Font)              scaled to size 9.0pt on input line 60.
-Package microtype Info: Character `~' is missing
-(microtype)             in font `OT1/LinuxLibertineMonoT-TLF/regular/n/9'.
-(microtype)             Ignoring protrusion settings for this character.
-Package microtype Info: Character `125' is missing
-(microtype)             in font `OT1/LinuxLibertineMonoT-TLF/regular/n/9'.
-(microtype)             Ignoring protrusion settings for this character.
-
-Missing character: There is no _ in font LinLibertineMT-tlf-ot1!
-Missing character: There is no _ in font LinLibertineMT-tlf-ot1!
-Missing character: There is no _ in font LinLibertineMT-tlf-ot1!
-Missing character: There is no _ in font LinLibertineMT-tlf-ot1!
-[1
-
-{C:/Users/tybra/AppData/Local/MiKTeX/fonts/map/pdftex/pdftex.map}{C:/Users/tybr
-a/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbtn_lyu3x3.enc}{C:/U
-sers/tybra/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbtn_oexx6f.
-enc}{C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbt
-n_kijugd.enc}{C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libe
-rtine/lbtn_3dk467.enc}]
 LaTeX Font Info:    Trying to load font information for TS1+LinuxLibertineT-TLF
- on input line 97.
+ on input line 73.
 
 (C:\Users\tybra\AppData\Local\Programs\MiKTeX\tex/latex/libertine\ts1linuxliber
 tinet-tlf.fd
@@ -846,28 +763,33 @@ File: TS1LinuxLibertineT-TLF.fd 2017/03/20 (autoinst) Font definitions for TS1/
 LinuxLibertineT-TLF.
 )
 LaTeX Font Info:    Font shape `TS1/LinuxLibertineT-TLF/m/n' will be
-(Font)              scaled to size 10.95pt on input line 97.
+(Font)              scaled to size 10.95pt on input line 73.
 Package microtype Info: Loading generic protrusion settings for font family
 (microtype)             `LinuxLibertineT-TLF' (encoding: TS1).
 (microtype)             For optimal results, create family-specific settings.
 (microtype)             See the microtype manual for details.
- [2{C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbtn
-_naooyc.enc}]
-Underfull \hbox (badness 1708) in paragraph at lines 124--124
+ [1
+
+{C:/Users/tybra/AppData/Local/MiKTeX/fonts/map/pdftex/pdftex.map}{C:/Users/tybr
+a/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbtn_lyu3x3.enc}{C:/U
+sers/tybra/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbtn_oexx6f.
+enc}{C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/enc/dvips/libertine/lbt
+n_naooyc.enc}]
+Underfull \hbox (badness 1708) in paragraph at lines 98--98
 []|\OT1/LinuxLibertineT-TLF/m/n/10.95 (+20) TACC clus-ter queue de-lays
  []
 
 
-Underfull \hbox (badness 5637) in paragraph at lines 124--124
+Underfull \hbox (badness 5637) in paragraph at lines 98--98
 \OT1/LinuxLibertineT-TLF/m/n/10.95 (+20) bench-mark-ing dur-ing peak
  []
 
 
-Underfull \hbox (badness 2932) in paragraph at lines 124--124
+Underfull \hbox (badness 2932) in paragraph at lines 98--98
 []|\OT1/LinuxLibertineT-TLF/m/n/10.95 (+20) Attempt to col-lect sam-ple full
  []
 
-[3] (paper.aux)
+[2] (paper.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2025-12-24>
@@ -876,22 +798,20 @@ Package rerunfilecheck Info: File `paper.out' has not changed.
 (rerunfilecheck)             Checksum: F026CAFB587F3BEA4D4835655B5470CB;645.
  ) 
 Here is how much of TeX's memory you used:
- 16481 strings out of 467871
- 257737 string characters out of 5418376
+ 16323 strings out of 467871
+ 253284 string characters out of 5418376
  695686 words of memory out of 5000000
- 44987 multiletter control sequences out of 15000+600000
- 676923 words of font info for 199 fonts, out of 8000000 for 9000
+ 44891 multiletter control sequences out of 15000+600000
+ 656458 words of font info for 141 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 75i,10n,79p,1004b,603s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 75i,9n,79p,1004b,762s stack positions out of 10000i,1000n,20000p,200000b,200000s
 <C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/type1/public/libertine/Li
-nLibertineMT.pfb><C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/type1/publ
-ic/libertine/LinLibertineT.pfb><C:/Users/tybra/AppData/Local/Programs/MiKTeX/fo
-nts/type1/public/libertine/LinLibertineTB.pfb><C:/Users/tybra/AppData/Local/Pro
-grams/MiKTeX/fonts/type1/public/libertine/LinLibertineTI.pfb><C:/Users/tybra/Ap
-pData/Local/Programs/MiKTeX/fonts/type1/public/newtx/txsys.pfb>
-Output written on paper.pdf (3 pages, 286663 bytes).
+nLibertineT.pfb><C:/Users/tybra/AppData/Local/Programs/MiKTeX/fonts/type1/publi
+c/libertine/LinLibertineTB.pfb><C:/Users/tybra/AppData/Local/Programs/MiKTeX/fo
+nts/type1/public/newtx/txsys.pfb>
+Output written on paper.pdf (2 pages, 207196 bytes).
 PDF statistics:
- 75 PDF objects out of 1000 (max. 8388607)
- 9 named destinations out of 1000 (max. 500000)
- 39457 words of extra memory for PDF output out of 42996 (max. 10000000)
+ 55 PDF objects out of 1000 (max. 8388607)
+ 7 named destinations out of 1000 (max. 500000)
+ 22561 words of extra memory for PDF output out of 24883 (max. 10000000)
 
