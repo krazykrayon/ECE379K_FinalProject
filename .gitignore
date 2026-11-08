@@ -1,0 +1,7 @@
+/build*/
+/output/
+/data/generated/
+/data/external/
+/results/
+__pycache__/
+*.pyc
