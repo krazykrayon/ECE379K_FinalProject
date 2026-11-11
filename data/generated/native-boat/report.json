@@ -1,0 +1,17 @@
+{
+  "backend": "cuda",
+  "width": 8425, "height": 4110,
+  "origin": [0,-717],
+  "registration_ms": 1008.34379, "composition_ms": 9098.67398, "total_with_io_ms": 23084.422174,
+  "images": [
+    {"path": "data/external/opencv-boat/boat1.ppm", "features": 1200, "to_anchor": [1,0,0,0,1,0,0,0,1]},
+    {"path": "data/external/opencv-boat/boat2.ppm", "features": 1200, "to_anchor": [0.80346173119,-0.0104735078055,1231.42246377,-0.0635657086324,0.922376599554,78.4298257181,-5.11086442926e-05,-1.708839749e-07,1]},
+    {"path": "data/external/opencv-boat/boat3.ppm", "features": 1200, "to_anchor": [0.583590098321,-0.0210562700346,2609.9359306,-0.148413140832,0.911717512495,157.01344444,-0.000106596301487,-5.00636309352e-06,1]}
+  ],
+  "composition_order": [0,1,2],
+  "pairs": [
+    {"a": 0, "b": 1, "matches": 393, "inliers": 193, "rmse_px": 1.79524300463, "accepted": true, "rejection": ""},
+    {"a": 0, "b": 2, "matches": 156, "inliers": 74, "rmse_px": 1.8247669819, "accepted": true, "rejection": ""},
+    {"a": 1, "b": 2, "matches": 479, "inliers": 164, "rmse_px": 1.88350198128, "accepted": true, "rejection": ""}
+  ]
+}
