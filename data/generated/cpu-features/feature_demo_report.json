@@ -1,0 +1,17 @@
+{
+  "logical_cpus": 8,
+  "threads_used": 8,
+  "max_features": 1500,
+  "ratio_threshold": 0.7500,
+  "bit_exact_thread_parity": true,
+  "images": [
+    {"path": "data/external/opencv-boat/boat1.jpg", "width": 3888, "height": 2592, "features": 1500, "levels": 6, "serial_ms": 202.1807, "parallel_ms": 118.8871, "speedup": 1.7006, "grayscale_norm_ms": 23.2045, "pyramid_harris_ms": 38.4950, "descriptor_ms": 6.8364},
+    {"path": "data/external/opencv-boat/boat2.jpg", "width": 3888, "height": 2592, "features": 1500, "levels": 6, "serial_ms": 145.4885, "parallel_ms": 71.7788, "speedup": 2.0269, "grayscale_norm_ms": 20.9911, "pyramid_harris_ms": 32.7237, "descriptor_ms": 5.3781},
+    {"path": "data/external/opencv-boat/boat3.jpg", "width": 3888, "height": 2592, "features": 1500, "levels": 6, "serial_ms": 143.6072, "parallel_ms": 85.6057, "speedup": 1.6775, "grayscale_norm_ms": 30.8255, "pyramid_harris_ms": 33.9814, "descriptor_ms": 6.6520}
+  ],
+  "pairs": [
+    {"a": 0, "b": 1, "forward_ratio_matches": 476, "mutual_matches": 460, "ransac_inliers": 276, "inlier_rmse_px": 1.7375, "serial_match_ms": 330.9473, "parallel_match_ms": 64.6030, "speedup": 5.1228},
+    {"a": 0, "b": 2, "forward_ratio_matches": 211, "mutual_matches": 201, "ransac_inliers": 113, "inlier_rmse_px": 1.7938, "serial_match_ms": 332.9351, "parallel_match_ms": 76.0328, "speedup": 4.3788},
+    {"a": 1, "b": 2, "forward_ratio_matches": 593, "mutual_matches": 581, "ransac_inliers": 243, "inlier_rmse_px": 1.7081, "serial_match_ms": 341.1575, "parallel_match_ms": 53.2149, "speedup": 6.4109}
+  ]
+}

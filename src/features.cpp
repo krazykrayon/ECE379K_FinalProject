@@ -1,6 +1,7 @@
 #include "stitch/features.hpp"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -9,13 +10,19 @@
 
 namespace stitch {
 namespace {
+using Clock = std::chrono::steady_clock;
+double elapsed_ms(Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
 constexpr double pi = std::numbers::pi;
+// Support up to 256 hardware threads (e.g. dual-socket AMD EPYC 7763: 2x64 cores, 256 threads).
 template<class F> void parallel(int count, int threads, const F& work) {
-    const int workers = std::min({count, threads, 32});
+    const int workers = std::min({count, threads, 256});
     if (workers <= 1) { for (int i = 0; i < count; ++i) work(i); return; }
     std::atomic<int> next{0};
-    const auto run = [&] { for (int i = next.fetch_add(1); i < count; i = next.fetch_add(1)) work(i); };
+    const auto run = [&] { for (int i = next.fetch_add(1, std::memory_order_relaxed); i < count; i = next.fetch_add(1, std::memory_order_relaxed)) work(i); };
     std::vector<std::jthread> pool;
+    pool.reserve(static_cast<std::size_t>(workers - 1));
     for (int i = 1; i < workers; ++i) pool.emplace_back(run);
     run();
 }
@@ -69,15 +76,23 @@ Level make_level(Image image, int ow, int oh, int maximum, int threads) {
         }
     });
     // Integral tensors make a 5x5 Harris integration window constant work.
+    // Row-wise horizontal prefix sums are computed in parallel across cores,
+    // followed by vertical prefix accumulation for bit-exact determinism.
     const auto stride=static_cast<std::size_t>(w)+1;
     std::vector<double> xx(stride*(h+1)),xy(xx.size()),yy(xx.size());
-    for(int y=0;y<h;++y) {
+    parallel(h,threads,[&](int y) {
         double sx=0,sxy=0,sy=0;
+        const auto row=static_cast<std::size_t>(y+1)*stride;
         for(int x=0;x<w;++x) {
             const double a=level.gx(x,y),b=level.gy(x,y);
             sx+=a*a;sxy+=a*b;sy+=b*b;
-            const auto i=(y+1)*stride+x+1;
-            xx[i]=xx[i-stride]+sx;xy[i]=xy[i-stride]+sxy;yy[i]=yy[i-stride]+sy;
+            xx[row+x+1]=sx;xy[row+x+1]=sxy;yy[row+x+1]=sy;
+        }
+    });
+    for(int y=0;y<h;++y) {
+        const auto cur=static_cast<std::size_t>(y+1)*stride, prev=static_cast<std::size_t>(y)*stride;
+        for(int x=1;x<=w;++x) {
+            xx[cur+x]+=xx[prev+x];xy[cur+x]+=xy[prev+x];yy[cur+x]+=yy[prev+x];
         }
     }
     Image scores(w,h,1);
@@ -93,13 +108,22 @@ Level make_level(Image image, int ow, int oh, int maximum, int threads) {
     });
     const float peak=*std::max_element(scores.pixels.begin(),scores.pixels.end());
     if(peak<=1e-16f)return level;
-    for(int y=19;y<h-19;++y)for(int x=19;x<w-19;++x) {
-        const float score=scores(x,y);
-        if(score<peak*.003f)continue;
-        bool top=true;
-        for(int j=-1;j<=1;++j)for(int i=-1;i<=1;++i)
-            if((i||j)&&(scores(x+i,y+j)>score || (scores(x+i,y+j)==score&&(j<0||(j==0&&i<0)))))top=false;
-        if(top)level.corners.push_back({x,y,score});
+    std::vector<std::vector<Candidate>> row_candidates(static_cast<std::size_t>(h));
+    parallel(h,threads,[&](int y) {
+        if(y<19||y>=h-19)return;
+        auto& local=row_candidates[static_cast<std::size_t>(y)];
+        for(int x=19;x<w-19;++x) {
+            const float score=scores(x,y);
+            if(score<peak*.003f)continue;
+            bool top=true;
+            for(int j=-1;j<=1;++j)for(int i=-1;i<=1;++i)
+                if((i||j)&&(scores(x+i,y+j)>score || (scores(x+i,y+j)==score&&(j<0||(j==0&&i<0)))))top=false;
+            if(top)local.push_back({x,y,score});
+        }
+    });
+    for(int y=19;y<h-19;++y) {
+        const auto& local=row_candidates[static_cast<std::size_t>(y)];
+        level.corners.insert(level.corners.end(),local.begin(),local.end());
     }
     std::sort(level.corners.begin(),level.corners.end(),[](const Candidate&a,const Candidate&b) {
         if(a.score!=b.score)return a.score>b.score;
@@ -174,9 +198,13 @@ double distance(const Feature&a,const Feature&b) {
     double result=0;for(std::size_t i=0;i<128;++i){const double delta=a.descriptor[i]-b.descriptor[i];result+=delta*delta;}return result;
 }
 }
-std::vector<Feature> detect_features(const Image& image,int max_features,int threads) {
+std::vector<Feature> detect_features_timed(const Image& image, int max_features, int threads,
+    FeatureDetectionTimings* timings) {
+    const auto t_total = Clock::now();
     validate(image);
     if(max_features<1||max_features>100000||threads<1)throw std::invalid_argument("Feature count must be 1..100000 and threads positive");
+    if(timings)*timings=FeatureDetectionTimings{};
+    const auto t0 = Clock::now();
     Image gray(image.width,image.height,1);
     parallel(image.height,threads,[&](int y) {
         for(int x=0;x<image.width;++x) {
@@ -188,10 +216,20 @@ std::vector<Feature> detect_features(const Image& image,int max_features,int thr
     });
     const auto [low,high]=std::minmax_element(gray.pixels.begin(),gray.pixels.end());
     const double minimum=*low,span=static_cast<double>(*high)-minimum;
-    if(span==0)return {};
+    if(span==0) {
+        if(timings){timings->grayscale_norm_ms=elapsed_ms(t0);timings->total_ms=elapsed_ms(t_total);}
+        return {};
+    }
     // Preserve contrast invariance and keep finite HDR inputs from overflowing
     // gradient products. Every descriptor thereafter sees normalized intensity.
-    for(float& value:gray.pixels)value=static_cast<float>((static_cast<double>(value)-minimum)/span);
+    parallel(gray.height,threads,[&](int y) {
+        for(int x=0;x<gray.width;++x) {
+            gray(x,y)=static_cast<float>((static_cast<double>(gray(x,y))-minimum)/span);
+        }
+    });
+    if(timings)timings->grayscale_norm_ms=elapsed_ms(t0);
+
+    const auto t1 = Clock::now();
     const double base=std::min(1.0,1600.0/std::max(image.width,image.height));
     if(base<1)gray=resized(blurred(gray,threads),std::max(1,static_cast<int>(image.width*base)),std::max(1,static_cast<int>(image.height*base)),threads);
     gray=blurred(gray,threads);
@@ -201,27 +239,58 @@ std::vector<Feature> detect_features(const Image& image,int max_features,int thr
         levels.push_back(make_level(std::move(gray),image.width,image.height,max_features,threads));
         gray=std::move(next);
     }
-    if(levels.empty())return {};
+    if(timings) {
+        timings->pyramid_harris_ms=elapsed_ms(t1);
+        timings->levels_built=static_cast<int>(levels.size());
+        int cand=0;
+        for(const auto& lv:levels)cand+=static_cast<int>(lv.corners.size());
+        timings->raw_candidates=cand;
+    }
+    if(levels.empty()) {
+        if(timings)timings->total_ms=elapsed_ms(t_total);
+        return {};
+    }
     // Round-robin scales preserves repeatable corners under moderate scale changes.
     std::vector<std::pair<int,int>> selected;
     for(std::size_t rank=0;selected.size()<static_cast<std::size_t>(max_features);++rank) {
         bool any=false;
         for(std::size_t l=0;l<levels.size()&&selected.size()<static_cast<std::size_t>(max_features);++l)
-            if(rank<levels[l].corners.size()){selected.emplace_back(static_cast<int>(l),static_cast<int>(rank));any=true;}
+            if(rank<levels[l].corners.size()){
+                selected.emplace_back(static_cast<int>(l),static_cast<int>(rank));
+                if(timings&&l<6)++timings->level_selected_counts[l];
+                any=true;
+            }
         if(!any)break;
     }
+    const auto t2 = Clock::now();
     std::vector<Feature> output(selected.size());
     parallel(static_cast<int>(selected.size()),threads,[&](int i) {
         const auto [l,rank]=selected[i];output[i]=descriptor(levels[l],levels[l].corners[rank]);
     });
+    if(timings) {
+        timings->descriptor_ms=elapsed_ms(t2);
+        timings->total_ms=elapsed_ms(t_total);
+    }
     return output;
 }
-std::vector<FeatureMatch> match_features(const std::vector<Feature>&a,const std::vector<Feature>&b,double ratio,int threads) {
+
+std::vector<Feature> detect_features(const Image& image,int max_features,int threads) {
+    return detect_features_timed(image,max_features,threads,nullptr);
+}
+
+std::vector<FeatureMatch> match_features_timed(const std::vector<Feature>&a,const std::vector<Feature>&b,double ratio,int threads,
+    FeatureMatchTimings* timings) {
+    const auto t_total = Clock::now();
     if(!std::isfinite(ratio)||ratio<=0||ratio>=1||threads<1)throw std::invalid_argument("Ratio must be (0,1), threads positive");
     validate_features(a);validate_features(b);
-    if(a.empty()||b.size()<2)return {};
+    if(timings)*timings=FeatureMatchTimings{};
+    if(a.empty()||b.size()<2) {
+        if(timings)timings->total_ms=elapsed_ms(t_total);
+        return {};
+    }
     std::vector<int> forward(a.size(),-1),backward(b.size(),-1);
     std::vector<double> distances(a.size());
+    const auto t0 = Clock::now();
     parallel(static_cast<int>(a.size()),threads,[&](int i) {
         double first=std::numeric_limits<double>::infinity(),second=first;int best=-1;
         for(std::size_t j=0;j<b.size();++j) {
@@ -230,14 +299,36 @@ std::vector<FeatureMatch> match_features(const std::vector<Feature>&a,const std:
         }
         if(first<ratio*ratio*second){forward[i]=best;distances[i]=std::sqrt(first);}
     });
+    if(timings)timings->forward_knn_ms=elapsed_ms(t0);
+
+    const auto t1 = Clock::now();
     parallel(static_cast<int>(b.size()),threads,[&](int j) {
         double first=std::numeric_limits<double>::infinity();
         for(std::size_t i=0;i<a.size();++i){const double d=distance(a[i],b[j]);if(d<first){first=d;backward[j]=static_cast<int>(i);}}
     });
+    if(timings)timings->backward_nn_ms=elapsed_ms(t1);
+
+    const auto t2 = Clock::now();
     std::vector<FeatureMatch> output;
-    for(std::size_t i=0;i<a.size();++i)if(forward[i]>=0&&backward[forward[i]]==static_cast<int>(i)) {
-        const auto& target=b[forward[i]];output.push_back({a[i].x,a[i].y,target.x,target.y,distances[i]});
+    int forward_count=0;
+    for(std::size_t i=0;i<a.size();++i) {
+        if(forward[i]>=0) {
+            ++forward_count;
+            if(backward[forward[i]]==static_cast<int>(i)) {
+                const auto& target=b[forward[i]];output.push_back({a[i].x,a[i].y,target.x,target.y,distances[i]});
+            }
+        }
+    }
+    if(timings) {
+        timings->filter_ms=elapsed_ms(t2);
+        timings->forward_passed_ratio=forward_count;
+        timings->mutual_matches=static_cast<int>(output.size());
+        timings->total_ms=elapsed_ms(t_total);
     }
     return output;
+}
+
+std::vector<FeatureMatch> match_features(const std::vector<Feature>&a,const std::vector<Feature>&b,double ratio,int threads) {
+    return match_features_timed(a,b,ratio,threads,nullptr);
 }
 }

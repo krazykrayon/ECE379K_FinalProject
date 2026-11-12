@@ -1,0 +1,14 @@
+{
+  "hardware_logical_cpus": 8,
+  "iterations": 3,
+  "feature_scaling_csv": "out/cpu_features/feature_scaling_benchmark.csv",
+  "blend_scaling_csv": "out/cpu_features/blend_scaling_benchmark.csv",
+  "feature_scaling_runs": [
+    {"threads": 1, "gray_norm_ms": 85.8541, "harris_pyramid_ms": 233.4239, "descriptor_ms": 107.9757, "detect_total_ms": 471.6085, "match_total_ms": 959.3018, "pipeline_median_ms": 1432.3671, "pipeline_p95_ms": 1433.8927, "detect_speedup": 1.0000, "match_speedup": 1.0000, "total_speedup": 1.0000, "bit_exact_parity": true},
+    {"threads": 2, "gray_norm_ms": 76.6978, "harris_pyramid_ms": 142.4980, "descriptor_ms": 51.5710, "detect_total_ms": 308.5520, "match_total_ms": 486.6124, "pipeline_median_ms": 804.7136, "pipeline_p95_ms": 839.3378, "detect_speedup": 1.5285, "match_speedup": 1.9714, "total_speedup": 1.7800, "bit_exact_parity": true},
+    {"threads": 4, "gray_norm_ms": 72.5649, "harris_pyramid_ms": 117.6886, "descriptor_ms": 26.9884, "detect_total_ms": 296.0496, "match_total_ms": 269.8030, "pipeline_median_ms": 563.1651, "pipeline_p95_ms": 594.5779, "detect_speedup": 1.5930, "match_speedup": 3.5556, "total_speedup": 2.5434, "bit_exact_parity": true},
+    {"threads": 8, "gray_norm_ms": 66.9907, "harris_pyramid_ms": 101.0221, "descriptor_ms": 19.1198, "detect_total_ms": 225.9413, "match_total_ms": 163.0994, "pipeline_median_ms": 388.2832, "pipeline_p95_ms": 419.2849, "detect_speedup": 2.0873, "match_speedup": 5.8817, "total_speedup": 3.6890, "bit_exact_parity": true},
+    {"threads": 16, "gray_norm_ms": 67.5348, "harris_pyramid_ms": 109.7180, "descriptor_ms": 19.0201, "detect_total_ms": 233.1246, "match_total_ms": 171.7023, "pipeline_median_ms": 408.6733, "pipeline_p95_ms": 423.4820, "detect_speedup": 2.0230, "match_speedup": 5.5870, "total_speedup": 3.5049, "bit_exact_parity": true},
+    {"threads": 32, "gray_norm_ms": 66.9708, "harris_pyramid_ms": 127.4786, "descriptor_ms": 18.0358, "detect_total_ms": 251.3649, "match_total_ms": 157.9532, "pipeline_median_ms": 409.3372, "pipeline_p95_ms": 420.2799, "detect_speedup": 1.8762, "match_speedup": 6.0733, "total_speedup": 3.4992, "bit_exact_parity": true}
+  ]
+}

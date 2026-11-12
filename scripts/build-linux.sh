@@ -28,12 +28,15 @@ if (( use_cuda )); then
     "$nvcc" -std=c++17 -O3 -lineinfo -arch="${STITCH_CUDA_ARCH:-sm_89}" -Iinclude -c src/blend_cuda.cu -o "$build/blend_cuda.o"
     definitions+=(-DSTITCH_HAS_CUDA=1)
 fi
-"$cxx" "${common[@]}" "${definitions[@]}" -c src/main.cpp -o "$build/main.o"
+"$cxx" "${common[@]}" ${definitions[@]+"${definitions[@]}"} -c src/main.cpp -o "$build/main.o"
 if (( use_cuda )); then
     "$nvcc" -arch="${STITCH_CUDA_ARCH:-sm_89}" -Xcompiler -pthread "${objects[@]}" "$build/blend_cuda.o" "$build/main.o" -o "$build/stitcher"
 else
     "$cxx" -pthread "${objects[@]}" "$build/main.o" -o "$build/stitcher"
 fi
+"$cxx" "${common[@]}" cpu_features/demo_features.cpp "${objects[@]}" -o "$build/feature_demo"
+"$cxx" "${common[@]}" cpu_features/testbench_features.cpp "${objects[@]}" -o "$build/testbench_features"
+"$cxx" "${common[@]}" cpu_features/benchmark_suite.cpp "${objects[@]}" -o "$build/benchmark_cpu_suite"
 if (( run_tests )); then
     cli_options=()
     for name in blend alignment io features homography warp panorama; do
@@ -49,5 +52,6 @@ if (( run_tests )); then
         if (( status != 0 && status != 77 )); then exit "$status"; fi
         if (( status == 0 )); then cli_options+=(--cuda); fi
     fi
-    python3 tests/test_cli.py "$build/stitcher" "${cli_options[@]}"
+    "$build/testbench_features" "$root/data/external/opencv-boat"
+    python3 tests/test_cli.py "$build/stitcher" ${cli_options[@]+"${cli_options[@]}"}
 fi
