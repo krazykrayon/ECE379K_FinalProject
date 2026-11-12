@@ -38,13 +38,13 @@ static size_t levelElems(const DevicePyramid& p, int k) {
     return (size_t)p.channels * p.w[k] * p.h[k];
 }
 
-void freePyramid(DevicePyramid& p) {
+inline void freePyramid(DevicePyramid& p) {
     if (p.base) CUDA_CHECK(cudaFree(p.base));
     p = DevicePyramid{};
 }
 
 // sets up a DevicePyramid for a given image size & reserves block of GPU memory all levels share
-void allocPyramid(DevicePyramid& p, int width, int height, int numLevels, int channels) {
+inline void allocPyramid(DevicePyramid& p, int width, int height, int numLevels, int channels) {
     // avoid leak on re-alloc    
     if (p.base) freePyramid(p);
     
@@ -73,7 +73,7 @@ void allocPyramid(DevicePyramid& p, int width, int height, int numLevels, int ch
     CUDA_CHECK(cudaMalloc(&p.base, total * sizeof(float)));
 
     // each p.level[k] is a pointer into that block
-    size_t offset;
+    size_t offset = 0;
     for (int k = 0; k < numLevels; ++k) {
         p.level[k] = p.base + offset;
         offset += alignUp(levelElems(p, k));
