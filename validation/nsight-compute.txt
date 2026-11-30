@@ -1,0 +1,83 @@
+==PROF== Connected to process 39282 (/mnt/c/Users/krish/Documents/UT/ECE379K/ECE379K_FinalProject/build/clean-pipeline/build-cuda/stitcher)
+==PROF== Profiling "horizontal_reduce" - 0 (1/1): 0%....50%....100% - 8 passes
+backend,threads,width,height,levels,runs,median_ms,max_error,rmse,pack_ms,allocation_ms,upload_ms,gaussian_ms,laplacian_ms,mix_ms,reconstruct_ms,download_ms,host_wait_ms
+cpu,1,640,360,6,1,29.923345,0,0,0,0,0,6.023535,14.099152,1.736612,7.12984,0,0
+cpu,8,640,360,6,1,29.47105,0,0,0,0,0,10.508969,9.84137,3.24998,4.948589,0,0
+cuda,1,640,360,6,1,11.172291,3.57627869e-07,5.03847075e-08,2.020661,2.422439,0.795135975,2.34444809,0.181887999,0.0820159987,0.0933120027,0.52540803,0.038885
+==PROF== Disconnected from process 39282
+[39282] stitcher@127.0.0.1
+  stitch::gpu::<unnamed>::horizontal_reduce(stitch::gpu::DeviceLevel, stitch::gpu::DeviceLevel) (1350, 1, 1)x(256, 1, 1), Context 1, Stream 13, Device 0, CC 8.9
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ------------- ------------
+    Metric Name               Metric Unit Metric Value
+    ----------------------- ------------- ------------
+    DRAM Frequency          cycle/nsecond         7.96
+    SM Frequency            cycle/nsecond         1.65
+    Elapsed Cycles                  cycle        34991
+    Memory Throughput                   %        68.55
+    DRAM Throughput                     %        68.55
+    Duration                      usecond        21.18
+    L1/TEX Cache Throughput             %        23.10
+    L2 Cache Throughput                 %        22.42
+    SM Active Cycles                cycle        32732
+    Compute (SM) Throughput             %        72.26
+    ----------------------- ------------- ------------
+
+    INF   Compute and Memory are well-balanced: To reduce runtime, both computation and memory traffic must be reduced. 
+          Check both the Compute Workload Analysis and Memory Workload Analysis sections.                               
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                   1350
+    Registers Per Thread             register/thread              26
+    Shared Memory Configuration Size           Kbyte           16.38
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM              20
+    Threads                                   thread          345600
+    Uses Green Context                                             0
+    Waves Per SM                                               11.25
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           24
+    Block Limit Registers                 block            8
+    Block Limit Shared Mem                block           16
+    Block Limit Warps                     block            6
+    Theoretical Active Warps per SM        warp           48
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        83.73
+    Achieved Active Warps Per SM           warp        40.19
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 16.27%                                                                                    
+          The difference between calculated theoretical (100.0%) and measured achieved occupancy (83.7%) can be the     
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle    115589.33
+    Total DRAM Elapsed Cycles        cycle       505856
+    Average L1 Active Cycles         cycle        32732
+    Total L1 Elapsed Cycles          cycle       702194
+    Average L2 Active Cycles         cycle     28985.75
+    Total L2 Elapsed Cycles          cycle       385332
+    Average SM Active Cycles         cycle        32732
+    Total SM Elapsed Cycles          cycle       702194
+    Average SMSP Active Cycles       cycle     32852.65
+    Total SMSP Elapsed Cycles        cycle      2808776
+    -------------------------- ----------- ------------
+

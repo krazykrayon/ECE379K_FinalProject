@@ -1,10 +1,6 @@
-#include "stitch/alignment.hpp"
-#include "stitch/blend.hpp"
-#include "stitch/io.hpp"
-#include "stitch/panorama.hpp"
-#ifdef STITCH_HAS_CUDA
-#include "stitch/cuda_blend.hpp"
-#endif
+#include "stitch/image_io.hpp"
+#include "stitch/pipeline.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -13,289 +9,327 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <vector>
 
 namespace {
 using Clock = std::chrono::steady_clock;
-struct Args {
-    std::vector<std::string> positional;
-    std::map<std::string, std::string> options;
-    Args(int argc, char** argv, const std::vector<std::string>& allowed) {
-        for (int i = 2; i < argc; ++i) {
-            std::string arg = argv[i];
-            if (arg.rfind("--", 0) != 0) { positional.push_back(arg); continue; }
-            if (std::find(allowed.begin(), allowed.end(), arg) == allowed.end())
-                throw std::invalid_argument("Unknown option: " + arg);
-            if (i + 1 == argc || std::string(argv[i + 1]).rfind("--", 0) == 0)
-                throw std::invalid_argument("Missing value for " + arg);
-            if (!options.emplace(arg, argv[++i]).second) throw std::invalid_argument("Repeated option: " + arg);
+
+struct Arguments {
+    std::vector<std::string> files;
+    std::map<std::string, std::string> values;
+
+    Arguments(int argc, char **argv, const std::vector<std::string> &allowed) {
+        for (int index = 2; index < argc; ++index) {
+            const std::string argument = argv[index];
+            if (argument.rfind("--", 0) != 0) {
+                files.push_back(argument);
+                continue;
+            }
+            if (std::find(allowed.begin(), allowed.end(), argument) == allowed.end())
+                throw std::invalid_argument("Unknown option " + argument);
+            if (index + 1 == argc || std::string(argv[index + 1]).rfind("--", 0) == 0)
+                throw std::invalid_argument("Missing value for " + argument);
+            if (!values.emplace(argument, argv[++index]).second)
+                throw std::invalid_argument("Repeated option " + argument);
         }
     }
-    std::string get(const std::string& key, std::string fallback) const {
-        const auto it = options.find(key); return it == options.end() ? fallback : it->second;
+
+    std::string text(const std::string &option, const std::string &fallback) const {
+        const auto found = values.find(option);
+        return found == values.end() ? fallback : found->second;
     }
-    int integer(const std::string& key, int fallback, int low, int high) const {
-        const auto value = get(key, std::to_string(fallback));
-        size_t n = 0; const int result = std::stoi(value, &n);
-        if (n != value.size() || result < low || result > high)
-            throw std::invalid_argument(key + " must be an integer in [" + std::to_string(low) + "," + std::to_string(high) + "]");
-        return result;
-    }
-    double real(const std::string& key, double fallback, double low, double high) const {
-        const auto value=get(key,std::to_string(fallback));
-        size_t used=0; const double result=std::stod(value,&used);
-        if(used!=value.size() || !std::isfinite(result) || result<low || result>high)
-            throw std::invalid_argument("Invalid numeric value for "+key);
+
+    int integer(const std::string &option, int fallback, int minimum, int maximum) const {
+        const auto value = text(option, std::to_string(fallback));
+        std::size_t used = 0;
+        const int result = std::stoi(value, &used);
+        if (used != value.size() || result < minimum || result > maximum)
+            throw std::invalid_argument("Invalid value for " + option);
         return result;
     }
 };
-int default_threads() { return static_cast<int>(std::max(1u, std::min(8u, std::thread::hardware_concurrency()))); }
-struct Error { double maximum = 0, rmse = 0; };
-Error compare(const stitch::Image& a, const stitch::Image& b) {
-    if (a.width != b.width || a.height != b.height || a.channels != b.channels || a.pixels.size() != b.pixels.size())
-        throw std::runtime_error("Backend output shape mismatch");
-    Error result;
-    for (size_t i = 0; i < a.pixels.size(); ++i) {
-        if (!std::isfinite(b.pixels[i])) throw std::runtime_error("Backend produced nonfinite pixels");
-        const double delta = double(a.pixels[i]) - b.pixels[i];
-        result.maximum = std::max(result.maximum, std::abs(delta)); result.rmse += delta * delta;
+
+int default_threads() {
+    return static_cast<int>(std::clamp(std::thread::hardware_concurrency(), 1u, 8u));
+}
+
+stitch::Backend backend(const Arguments &args) {
+    const auto name = args.text("--backend", "cpu");
+    if (name == "cpu")
+        return stitch::Backend::cpu;
+    if (name == "cuda" && stitch::cuda_available())
+        return stitch::Backend::cuda;
+    if (name == "cuda")
+        throw std::runtime_error("CUDA backend is unavailable");
+    throw std::invalid_argument("Backend must be cpu or cuda");
+}
+
+void ensure_output_is_not_input(const std::filesystem::path &output, const std::string &input) {
+    if (std::filesystem::is_symlink(output))
+        throw std::invalid_argument("Output paths must not be symbolic links");
+    const std::filesystem::path source(input);
+    const bool same_name = std::filesystem::absolute(output).lexically_normal() ==
+                           std::filesystem::absolute(source).lexically_normal();
+    const bool same_file = std::filesystem::exists(output) && std::filesystem::exists(source) &&
+                           std::filesystem::equivalent(output, source);
+    if (same_name || same_file)
+        throw std::invalid_argument("Choose an output path different from the input");
+}
+
+void write_report(const std::filesystem::path &path, const stitch::StitchResult &result,
+                  double io_ms, const stitch::StitchOptions &options) {
+    if (path.has_parent_path())
+        std::filesystem::create_directories(path.parent_path());
+    std::ofstream file(path);
+    if (!file)
+        throw std::runtime_error("Cannot open report " + path.string());
+    file << std::setprecision(10);
+    file << "{\n  \"backend\": \"" << (options.backend == stitch::Backend::cuda ? "cuda" : "cpu")
+         << "\", \"threads\": " << options.threads << ", \"levels\": " << options.levels
+         << ",\n  \"width\": " << result.image.width << ", \"height\": " << result.image.height
+         << ",\n  \"timings_ms\": {\n    \"file_io\": " << io_ms
+         << ", \"pipeline\": " << result.total_ms
+         << ",\n    \"features\": " << result.cpu.features_ms
+         << ", \"matching\": " << result.cpu.matching_ms
+         << ", \"homography\": " << result.cpu.homography_ms
+         << ",\n    \"warp\": " << result.cpu.warp_ms
+         << ", \"mask_preparation\": " << result.cpu.masks_ms
+         << ",\n    \"blend_total\": " << result.blending.total_ms
+         << ", \"pack\": " << result.blending.pack_ms
+         << ", \"allocation\": " << result.blending.allocation_ms
+         << ",\n    \"upload\": " << result.blending.upload_ms
+         << ", \"gaussian\": " << result.blending.gaussian_ms
+         << ", \"laplacian\": " << result.blending.laplacian_ms
+         << ",\n    \"mix\": " << result.blending.mix_ms
+         << ", \"reconstruct\": " << result.blending.reconstruct_ms
+         << ", \"download\": " << result.blending.download_ms
+         << ", \"host_wait\": " << result.blending.wait_ms << "\n  },\n  \"images\": [\n";
+    for (std::size_t index = 0; index < result.registration.image_to_anchor.size(); ++index) {
+        file << "    {\"index\": " << index
+             << ", \"features\": " << result.registration.feature_counts[index]
+             << ", \"to_anchor\": [";
+        const auto &matrix = result.registration.image_to_anchor[index];
+        for (std::size_t value = 0; value < matrix.size(); ++value) {
+            if (value != 0)
+                file << ',';
+            file << matrix[value];
+        }
+        file << "]}" << (index + 1 < result.registration.image_to_anchor.size() ? "," : "") << '\n';
     }
-    result.rmse = std::sqrt(result.rmse / a.pixels.size()); return result;
-}
-struct DeviceTimes { double upload = 0, compute = 0, download = 0; };
-stitch::Image blend(const stitch::AlignedPair& canvas, int levels, int threads, const std::string& backend, DeviceTimes* times = nullptr) {
-    if (backend == "cpu") return stitch::blend_pair(canvas.a, canvas.b, canvas.mask, levels, threads);
-    if (backend != "cuda") throw std::invalid_argument("Backend must be cpu or cuda");
-#ifdef STITCH_HAS_CUDA
-    stitch::CudaTimings timing;
-    auto result = stitch::blend_pair_cuda(canvas.a, canvas.b, canvas.mask, levels, &timing);
-    if (times) *times = {timing.upload_ms, timing.compute_ms, timing.download_ms};
-    return result;
-#else
-    (void)times;
-    throw std::runtime_error("This build has no CUDA backend; rebuild with -DSTITCH_ENABLE_CUDA=ON");
-#endif
-}
-void generate(const Args& args) {
-    if (args.positional.size() != 1) throw std::invalid_argument("generate requires an output directory");
-    const int width = args.integer("--width", 640, 2, 16384), height = args.integer("--height", 360, 2, 16384);
-    const int dx = args.integer("--dx", width / 3, 1 - width, width - 1);
-    const int dy = args.integer("--dy", 0, 1 - height, height - 1);
-    const int seed = args.integer("--seed", 1, 0, 2147483647);
-    const auto pair = stitch::make_synthetic_pair(width, height, dx, dy, static_cast<unsigned>(seed));
-    const std::filesystem::path dir(args.positional[0]);
-    std::filesystem::create_directories(dir);
-    // Refuse accidental replacement of user data; choose a new output directory.
-    for (const auto* name : {"a.ppm", "b.ppm", "truth.json"})
-        if (std::filesystem::exists(dir / name)) throw std::runtime_error("Output already exists: " + (dir / name).string());
-    stitch::write_ppm(dir / "a.ppm", pair.a); stitch::write_ppm(dir / "b.ppm", pair.b);
-    std::ofstream manifest(dir / "truth.json");
-    manifest << "{\n  \"width\": " << width << ", \"height\": " << height
-             << ",\n  \"dx\": " << dx << ", \"dy\": " << dy << ", \"seed\": " << seed
-             << ",\n  \"convention\": \"b(x,y) maps to world(x+dx,y+dy)\",\n"
-             << "  \"source\": \"deterministic synthetic texture, no external assets\"\n}\n";
-    if (!manifest) throw std::runtime_error("Cannot write truth.json");
-    std::cout << "Generated " << width << 'x' << height << " pair; dx=" << dx << " dy=" << dy << '\n';
-}
-void stitch_images(const Args& args) {
-    if (args.positional.size() != 3) throw std::invalid_argument("stitch requires input-a.ppm input-b.ppm output.ppm");
-    const auto output = std::filesystem::absolute(args.positional[2]).lexically_normal();
-    if (std::filesystem::exists(output)) throw std::runtime_error("Output already exists: " + output.string());
-    const auto a = stitch::read_ppm(args.positional[0]), b = stitch::read_ppm(args.positional[1]);
-    const int threads = args.integer("--threads", default_threads(), 1, 256);
-    const int levels = args.integer("--levels", 5, 1, 32);
-    stitch::Translation shift;
-    if (args.options.count("--dx") || args.options.count("--dy")) {
-        shift.dx = args.integer("--dx", 0, -32768, 32768); shift.dy = args.integer("--dy", 0, -32768, 32768);
-    } else {
-        shift = stitch::estimate_translation(a, b, args.integer("--max-shift", 256, 0, 16384), threads);
+    file << "  ],\n  \"pairs\": [\n";
+    for (std::size_t index = 0; index < result.registration.pairs.size(); ++index) {
+        const auto &pair = result.registration.pairs[index];
+        file << "    {\"a\": " << pair.a << ", \"b\": " << pair.b
+             << ", \"matches\": " << pair.matches << ", \"inliers\": " << pair.fit.inliers.size()
+             << ", \"rmse_px\": " << pair.fit.rmse
+             << ", \"accepted\": " << (pair.accepted ? "true" : "false") << "}"
+             << (index + 1 < result.registration.pairs.size() ? "," : "") << '\n';
     }
-    const auto start = Clock::now();
-    const auto canvas = stitch::prepare_canvas(a, b, shift);
-    auto result = blend(canvas, levels, threads, args.get("--backend", "cpu"));
-    stitch::apply_coverage(result, canvas.coverage);
-    const double elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-    stitch::write_ppm(output, result);
-    std::cout << "dx=" << shift.dx << " dy=" << shift.dy << " canvas=" << result.width << 'x' << result.height
-              << " prepare_and_blend_ms=" << elapsed << '\n';
+    file << "  ]\n}\n";
+    file.close();
+    if (!file)
+        throw std::runtime_error("Failed writing report " + path.string());
 }
-void blend_images(const Args& args) {
-    if (args.positional.size() != 4) throw std::invalid_argument("blend requires a.ppm b.ppm mask.pgm output.ppm");
-    const std::filesystem::path output(args.positional[3]);
-    if (std::filesystem::exists(output)) throw std::runtime_error("Output already exists: " + output.string());
-    stitch::AlignedPair canvas;
-    canvas.a = stitch::read_ppm(args.positional[0]); canvas.b = stitch::read_ppm(args.positional[1]);
-    canvas.mask = stitch::read_pgm(args.positional[2]);
-    if (args.options.count("--coverage")) canvas.coverage = stitch::read_pgm(args.get("--coverage", ""));
-    const auto start = Clock::now();
-    auto result = blend(canvas, args.integer("--levels", 5, 1, 32), args.integer("--threads", default_threads(), 1, 256), args.get("--backend", "cpu"));
-    if (!canvas.coverage.empty()) stitch::apply_coverage(result, canvas.coverage);
-    const double elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-    stitch::write_ppm(output, result);
-    std::cout << "canvas=" << result.width << 'x' << result.height << " blend_ms=" << elapsed << '\n';
-}
-std::string json_string(const std::string& value) {
-    std::ostringstream out; out<<'"';
-    for(unsigned char c:value) {
-        if(c=='"' || c=='\\') out<<'\\'<<static_cast<char>(c);
-        else if(c<32) out<<"\\u"<<std::hex<<std::setw(4)<<std::setfill('0')<<static_cast<int>(c)<<std::dec;
-        else out<<static_cast<char>(c);
+
+void stitch_command(const Arguments &args) {
+    if (args.files.size() < 3 || args.files.size() > 33)
+        throw std::invalid_argument("stitch requires output.png and 2 to 32 input photos");
+    stitch::StitchOptions options;
+    options.backend = backend(args);
+    options.threads = args.integer("--threads", default_threads(), 1, 256);
+    options.levels = args.integer("--levels", 6, 1, 32);
+    options.max_features = args.integer("--features", 1200, 16, 5000);
+    options.max_canvas_pixels =
+        static_cast<std::size_t>(args.integer("--max-mp", 40, 1, 200)) * 1000000;
+    const std::filesystem::path output(args.files[0]);
+    const auto report = args.text("--report", "");
+    if (!report.empty())
+        ensure_output_is_not_input(report, output.string());
+    for (std::size_t index = 1; index < args.files.size(); ++index) {
+        ensure_output_is_not_input(output, args.files[index]);
+        if (!report.empty())
+            ensure_output_is_not_input(report, args.files[index]);
     }
-    return out.str()+'"';
-}
-void panorama_images(const Args& args) {
-    if(args.positional.size()<3 || args.positional.size()>33) throw std::invalid_argument("panorama requires output.ppm and 2 to 32 input PPMs");
-    const std::filesystem::path output(args.positional[0]);
-    if(std::filesystem::exists(output) || std::filesystem::is_symlink(output)) throw std::runtime_error("Output already exists: "+output.string());
-    if(args.options.count("--diagnostics")) {
-        const auto path=std::filesystem::path(args.get("--diagnostics",""));
-        if(std::filesystem::exists(path) || std::filesystem::is_symlink(path)) throw std::runtime_error("Diagnostics already exist: "+path.string());
-        if(std::filesystem::absolute(path).lexically_normal()==std::filesystem::absolute(output).lexically_normal())
-            throw std::invalid_argument("Diagnostics and image output paths must differ");
-    }
-    stitch::PanoramaOptions options;
-    options.threads=args.integer("--threads",default_threads(),1,256);
-    options.levels=args.integer("--levels",5,1,32);
-    options.max_features=args.integer("--features",1200,16,5000);
-    options.registration_max_dimension=args.integer("--max-dimension",1200,32,4096);
-    options.min_inliers=args.integer("--min-inliers",12,4,5000);
-    options.ransac_iterations=args.integer("--ransac-iterations",2000,1,20000);
-    options.ratio=args.real("--match-ratio",0.75,0.1,0.99);
-    options.reprojection_threshold=args.real("--ransac-threshold",3.0,0.1,50);
-    options.max_canvas_pixels=static_cast<std::size_t>(args.integer("--max-canvas-mp",40,1,200))*1000000;
-    const std::string backend=args.get("--backend","cpu");
-    if(backend!="cpu" && backend!="cuda") throw std::invalid_argument("Backend must be cpu or cuda");
-#ifndef STITCH_HAS_CUDA
-    if(backend=="cuda") throw std::runtime_error("This build has no CUDA backend");
-#endif
-    const auto start=Clock::now();
+
+    auto start = Clock::now();
     std::vector<stitch::Image> images;
-    for(std::size_t i=1;i<args.positional.size();++i) images.push_back(stitch::read_ppm(args.positional[i]));
-    stitch::BlendFunction blender;
-#ifdef STITCH_HAS_CUDA
-    if(backend=="cuda") blender=[](const stitch::Image&a,const stitch::Image&b,const stitch::Image&m,int levels,int) {
-        return stitch::blend_pair_cuda(a,b,m,levels);
-    };
-#endif
-    const auto result=stitch::stitch_panorama(images,options,blender);
-    stitch::write_ppm(output,result.image);
-    const double total=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
-    if(args.options.count("--diagnostics")) {
-        std::ofstream file(args.get("--diagnostics",""));
-        if(!file) throw std::runtime_error("Cannot open diagnostics output");
-        file<<std::setprecision(12)<<"{\n  \"backend\": "<<json_string(backend)<<",\n  \"width\": "<<result.image.width
-            <<", \"height\": "<<result.image.height<<",\n  \"origin\": ["<<result.origin_x<<','<<result.origin_y
-            <<"],\n  \"registration_ms\": "<<result.registration_ms<<", \"composition_ms\": "<<result.composition_ms
-            <<", \"total_with_io_ms\": "<<total<<",\n  \"images\": [\n";
-        for(std::size_t i=0;i<images.size();++i) {
-            file<<"    {\"path\": "<<json_string(args.positional[i+1])<<", \"features\": "<<result.feature_counts[i]<<", \"to_anchor\": [";
-            for(int k=0;k<9;++k) { if(k) file<<','; file<<result.transforms[i][k]; }
-            file<<"]}"<<(i+1<images.size()?",":"")<<'\n';
-        }
-        file<<"  ],\n  \"composition_order\": [";
-        for(std::size_t i=0;i<result.composition_order.size();++i) { if(i) file<<','; file<<result.composition_order[i]; }
-        file<<"],\n  \"pairs\": [\n";
-        for(std::size_t i=0;i<result.pairs.size();++i) {
-            const auto& p=result.pairs[i];
-            file<<"    {\"a\": "<<p.a<<", \"b\": "<<p.b<<", \"matches\": "<<p.matches<<", \"inliers\": "<<p.inliers
-                <<", \"rmse_px\": "<<p.rmse<<", \"accepted\": "<<(p.accepted?"true":"false")<<", \"rejection\": "<<json_string(p.rejection)
-                <<"}"<<(i+1<result.pairs.size()?",":"")<<'\n';
-        }
-        file<<"  ]\n}\n";
-        if(!file) throw std::runtime_error("Failed writing diagnostics");
-    }
-    std::cout<<"images="<<images.size()<<" canvas="<<result.image.width<<'x'<<result.image.height
-             <<" registration_ms="<<result.registration_ms<<" composition_ms="<<result.composition_ms<<" total_with_io_ms="<<total<<'\n';
+    for (std::size_t index = 1; index < args.files.size(); ++index)
+        images.push_back(stitch::load_image(args.files[index]));
+    double io_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    const auto result = stitch::stitch_images(images, options);
+    start = Clock::now();
+    stitch::save_png(output, result.image);
+    io_ms += std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    if (!report.empty())
+        write_report(report, result, io_ms, options);
+    std::cout << "Saved " << output << " (" << result.image.width << 'x' << result.image.height
+              << ")\n"
+              << "Pipeline " << result.total_ms << " ms, image I/O " << io_ms << " ms\n";
 }
-void benchmark(const Args& args) {
-    if (!args.positional.empty()) throw std::invalid_argument("benchmark takes only named options");
-    const int width = args.integer("--width", 1024, 2, 16384), height = args.integer("--height", 576, 2, 16384);
-    const int levels = args.integer("--levels", 5, 1, 32), threads = args.integer("--threads", default_threads(), 1, 256);
-    const int iterations = args.integer("--iterations", 3, 1, 1000);
-    const std::string backend = args.get("--backend", "cpu");
-    if (backend != "cpu" && backend != "cuda" && backend != "all") throw std::invalid_argument("Backend must be cpu, cuda, or all");
-#ifndef STITCH_HAS_CUDA
-    if (backend != "cpu") throw std::runtime_error("This build has no CUDA backend");
-#endif
-    // Exact requested canvas dimensions: synthetic full-frame textures, zero shift.
-    auto pair = stitch::make_synthetic_pair(width, height, 0, 0, 42);
-    // Introduce an exposure mismatch for a nontrivial blend workload.
-    for (auto& value : pair.b.pixels) value = value * 0.8f + 0.05f;
-    auto canvas = stitch::prepare_canvas(pair.a, pair.b, {});
-    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x)
-        canvas.mask(x, y) = 1.0f - static_cast<float>(x) / (width - 1);
-    const auto reference = stitch::blend_pair(canvas.a, canvas.b, canvas.mask, levels, 1);
-    std::ofstream csv;
-    if (args.options.count("--csv")) {
-        const auto path = args.get("--csv", "");
-        if (std::filesystem::exists(path)) throw std::runtime_error("CSV already exists: " + path);
-        csv.open(path); if (!csv) throw std::runtime_error("Cannot open CSV: " + path);
+
+void pyramid_command(const Arguments &args) {
+    if (args.files.size() != 2)
+        throw std::invalid_argument("pyramid requires input image and output directory");
+    const auto selected = backend(args);
+    const int levels = args.integer("--levels", 8, 1, 32);
+    const int threads = args.integer("--threads", default_threads(), 1, 256);
+    const auto image = stitch::load_image(args.files[0]);
+    const std::filesystem::path directory(args.files[1]);
+    ensure_output_is_not_input(directory / "overview.png", args.files[0]);
+    for (int index = 0; index < 32; ++index) {
+        const auto number = std::to_string(index);
+        for (const auto &name : {"gaussian_" + number + ".png", "gaussian_" + number + ".pfm",
+                                 "laplacian_" + number + ".png", "laplacian_" + number + ".pfm"})
+            ensure_output_is_not_input(directory / name, args.files[0]);
     }
-    const std::string header = "backend,width,height,levels,threads,iterations,median_ms,p95_ms,speedup,max_abs_error,rmse,upload_median_ms,compute_median_ms,download_median_ms";
-    std::cout << header << '\n'; if (csv) csv << header << '\n';
+    const auto result = selected == stitch::Backend::cuda
+                            ? stitch::decompose_cuda(image, levels)
+                            : stitch::decompose_cpu(image, levels, threads);
+    stitch::save_pyramid(args.files[1], result);
+    for (std::size_t level = 0; level < result.gaussian.size(); ++level)
+        std::cout << level << "  " << result.gaussian[level].width << 'x'
+                  << result.gaussian[level].height << '\n';
+    std::cout << "Saved " << (std::filesystem::path(args.files[1]) / "overview.png") << '\n';
+}
+
+struct Error {
+    double maximum = 0;
+    double rmse = 0;
+};
+
+Error compare(const stitch::Image &expected, const stitch::Image &actual) {
+    if (expected.width != actual.width || expected.height != actual.height ||
+        expected.channels != actual.channels || expected.pixels.size() != actual.pixels.size())
+        throw std::runtime_error("Backend output shape mismatch");
+    Error error;
+    for (std::size_t index = 0; index < expected.pixels.size(); ++index) {
+        if (!std::isfinite(actual.pixels[index]))
+            throw std::runtime_error("Nonfinite backend output");
+        const double delta = double(expected.pixels[index]) - actual.pixels[index];
+        error.maximum = std::max(error.maximum, std::abs(delta));
+        error.rmse += delta * delta;
+    }
+    error.rmse = std::sqrt(error.rmse / expected.pixels.size());
+    if (error.maximum > 2e-5)
+        throw std::runtime_error("Backend reference comparison failed");
+    return error;
+}
+
+double median(std::vector<double> samples) {
+    std::sort(samples.begin(), samples.end());
+    const auto middle = samples.size() / 2;
+    return samples.size() % 2 == 1 ? samples[middle] : (samples[middle - 1] + samples[middle]) / 2;
+}
+
+void benchmark_command(const Arguments &args) {
+    if (!args.files.empty())
+        throw std::invalid_argument("benchmark takes named options");
+    const auto size = args.text("--size", "1920x1080");
+    std::istringstream dimensions(size);
+    int width = 0, height = 0;
+    char separator = 0;
+    if (!(dimensions >> width >> separator >> height) || separator != 'x' || !dimensions.eof() ||
+        width < 2 || height < 2 || width > 8192 || height > 8192)
+        throw std::invalid_argument("Use --size WIDTHxHEIGHT with dimensions 2 through 8192");
+    const int threads = args.integer("--threads", default_threads(), 1, 256);
+    const int levels = args.integer("--levels", 6, 1, 32);
+    const int runs = args.integer("--runs", 7, 1, 1000);
+    const auto selected = args.text("--backend", "cpu");
+    if (selected != "cpu" && selected != "cuda" && selected != "all")
+        throw std::invalid_argument("Backend must be cpu, cuda, or all");
+    if (selected != "cpu" && !stitch::cuda_available())
+        throw std::runtime_error("CUDA backend unavailable");
+
+    stitch::Image a(width, height, 3), b(width, height, 3), mask(width, height, 1);
+    std::mt19937 random(379);
+    for (std::size_t pixel = 0; pixel < mask.pixels.size(); ++pixel) {
+        mask.pixels[pixel] = float(pixel % width) / (width - 1);
+        for (int channel = 0; channel < 3; ++channel) {
+            const float sample = float(random() % 65536) / 65535;
+            a.pixels[pixel * 3 + channel] = sample;
+            b.pixels[pixel * 3 + channel] = 0.8f * sample + 0.05f;
+        }
+    }
+    const auto reference = stitch::blend_cpu(a, b, mask, levels, 1);
     std::vector<std::pair<std::string, int>> cases{{"cpu", 1}};
-    if (threads != 1 && backend != "cuda") cases.emplace_back("cpu", threads);
-    if (backend != "cpu") cases.emplace_back("cuda", 1);
-    double baseline = 0;
-    for (const auto& [name, count] : cases) {
-        (void)blend(canvas, levels, count, name); // Warmup (CUDA context creation excluded).
-        std::vector<double> times;
-        std::vector<double> uploads, computations, downloads;
+    if (threads != 1)
+        cases.emplace_back("cpu", threads);
+    if (selected != "cpu")
+        cases.emplace_back("cuda", 1);
+    std::cout
+        << "backend,threads,width,height,levels,runs,median_ms,max_error,rmse,pack_ms,allocation_"
+           "ms,upload_ms,gaussian_ms,laplacian_ms,mix_ms,reconstruct_ms,download_ms,host_wait_ms\n";
+    for (const auto &[name, worker_count] : cases) {
+        const auto run = [&](stitch::BlendTimings *timing) {
+            if (name == "cuda")
+                return stitch::blend_cuda(a, b, mask, levels, timing);
+            return stitch::blend_cpu(a, b, mask, levels, worker_count, timing);
+        };
+        (void)run(nullptr);
+        std::vector<double> wall, pack, allocation, upload, gaussian, laplacian, mix, reconstruct,
+            download, wait;
         Error error;
-        for (int i = 0; i < iterations; ++i) {
-            DeviceTimes device;
+        for (int iteration = 0; iteration < runs; ++iteration) {
+            stitch::BlendTimings timing;
             const auto start = Clock::now();
-            auto result = blend(canvas, levels, count, name, &device);
-            times.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
-            uploads.push_back(device.upload); computations.push_back(device.compute); downloads.push_back(device.download);
-            error = compare(reference, result);
-            if (error.maximum > 2e-4) throw std::runtime_error("Correctness validation failed for " + name);
+            const auto output = run(&timing);
+            wall.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+            const auto current_error = compare(reference, output);
+            error.maximum = std::max(error.maximum, current_error.maximum);
+            error.rmse = std::max(error.rmse, current_error.rmse);
+            pack.push_back(timing.pack_ms);
+            allocation.push_back(timing.allocation_ms);
+            upload.push_back(timing.upload_ms);
+            gaussian.push_back(timing.gaussian_ms);
+            laplacian.push_back(timing.laplacian_ms);
+            mix.push_back(timing.mix_ms);
+            reconstruct.push_back(timing.reconstruct_ms);
+            download.push_back(timing.download_ms);
+            wait.push_back(timing.wait_ms);
         }
-        const auto median_of = [](std::vector<double>& values) {
-            std::sort(values.begin(), values.end());
-            return values.size() % 2 ? values[values.size()/2] : (values[values.size()/2-1] + values[values.size()/2])/2;
-        };
-        const double median = median_of(times);
-        const double p95 = times[static_cast<size_t>(std::ceil(0.95 * times.size())) - 1];
-        if (baseline == 0) baseline = median;
-        auto row = [&](std::ostream& out) {
-            out << std::setprecision(9) << name << ',' << width << ',' << height << ',' << levels << ',' << count << ','
-                << iterations << ',' << median << ',' << p95 << ',' << baseline/median << ',' << error.maximum << ',' << error.rmse
-                << ',' << median_of(uploads) << ',' << median_of(computations) << ',' << median_of(downloads) << '\n';
-        };
-        row(std::cout); if (csv) row(csv);
+        std::cout << std::setprecision(9) << name << ',' << worker_count << ',' << width << ','
+                  << height << ',' << levels << ',' << runs << ',' << median(wall) << ','
+                  << error.maximum << ',' << error.rmse << ',' << median(pack) << ','
+                  << median(allocation) << ',' << median(upload) << ',' << median(gaussian) << ','
+                  << median(laplacian) << ',' << median(mix) << ',' << median(reconstruct) << ','
+                  << median(download) << ',' << median(wait) << '\n';
     }
-    if (csv.is_open() && !csv) throw std::runtime_error("Failed writing benchmark CSV");
 }
+
 void help() {
-    std::cout << "Multiresolution image stitcher (P6 PPM, native feature/homography registration)\n"
-        "  stitcher generate DIR [--width 640 --height 360 --dx 213 --dy 0 --seed 1]\n"
-        "  stitcher stitch A.ppm B.ppm OUT.ppm [--dx X --dy Y | --max-shift 256]\n"
-        "      [--levels 5 --threads N --backend cpu|cuda]\n"
-        "  stitcher blend A.ppm B.ppm MASK.pgm OUT.ppm [--coverage COVERAGE.pgm]\n"
-        "      [--levels 5 --threads N --backend cpu|cuda]\n"
-        "  stitcher benchmark [--width 1024 --height 576 --levels 5 --threads N]\n"
-        "      [--iterations 3 --backend cpu|cuda|all --csv results.csv]\n"
-        "  stitcher panorama OUT.ppm A.ppm B.ppm [C.ppm ...] [--diagnostics report.json]\n"
-        "      [--threads N --backend cpu|cuda --levels 5 --features 1200 --max-dimension 1200]\n"
-        "      [--match-ratio .75 --min-inliers 12 --ransac-threshold 3 --ransac-iterations 2000 --max-canvas-mp 40]\n"
-        "Benchmark times include allocations and backend transfers, exclude I/O and alignment.\n";
+    std::cout << "stitcher stitch OUTPUT.png A.jpg B.jpg [C.jpg ...] [--report results.json]\n"
+              << "stitcher pyramid INPUT.jpg OUTPUT_DIR [--levels 8]\n"
+              << "stitcher benchmark [--size 1920x1080 --runs 7 --backend cpu|cuda|all]\n"
+              << "Common options: --threads N --levels N --backend cpu|cuda\n"
+              << "Stitch options: --features 1200 --max-mp 40\n";
 }
-}
-int main(int argc, char** argv) {
+} // namespace
+
+int main(int argc, char **argv) {
     try {
-        if (argc < 2 || std::string(argv[1]) == "--help" || std::string(argv[1]) == "help") { help(); return 0; }
+        if (argc < 2 || std::string(argv[1]) == "--help") {
+            help();
+            return 0;
+        }
         const std::string command = argv[1];
-        if (command == "generate") generate(Args(argc, argv, {"--width","--height","--dx","--dy","--seed"}));
-        else if (command == "stitch") stitch_images(Args(argc, argv, {"--dx","--dy","--max-shift","--levels","--threads","--backend"}));
-        else if (command == "blend") blend_images(Args(argc, argv, {"--coverage","--levels","--threads","--backend"}));
-        else if (command == "panorama") panorama_images(Args(argc, argv, {"--diagnostics","--threads","--backend","--levels","--features","--max-dimension","--match-ratio","--min-inliers","--ransac-threshold","--ransac-iterations","--max-canvas-mp"}));
-        else if (command == "benchmark") benchmark(Args(argc, argv, {"--width","--height","--levels","--threads","--iterations","--backend","--csv"}));
-        else throw std::invalid_argument("Unknown command: " + command + "; use --help");
+        if (command == "stitch")
+            stitch_command(Arguments(
+                argc, argv,
+                {"--backend", "--threads", "--levels", "--features", "--max-mp", "--report"}));
+        else if (command == "pyramid")
+            pyramid_command(Arguments(argc, argv, {"--backend", "--threads", "--levels"}));
+        else if (command == "benchmark")
+            benchmark_command(
+                Arguments(argc, argv, {"--backend", "--threads", "--levels", "--size", "--runs"}));
+        else
+            throw std::invalid_argument("Unknown command " + command);
         return 0;
-    } catch (const std::exception& error) { std::cerr << "Error: " << error.what() << '\n'; return 1; }
+    } catch (const std::exception &error) {
+        std::cerr << "Error: " << error.what() << '\n';
+        return 1;
+    }
 }

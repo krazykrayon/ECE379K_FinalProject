@@ -1,208 +1,192 @@
-# GPU-accelerated multiresolution image stitcher
+# Image stitcher
 
-ECE379K project implementation, alongside the original proposal in `proposal-source/`.
-The core is dependency-free C++20: multithreaded feature detection/matching,
-robust projective registration, multi-image canvas warping, Gaussian/Laplacian
-blending, deterministic test scenes, and a CLI. An optional CUDA backend
-accelerates blending through the same floating-point image contract.
+C++20 CPU registration and CUDA multiband blending, with one image contract and
+one command-line program. JPEG, PNG and PPM input use the vendored stb codecs.
 
-CPU and CUDA implementations are tested locally. CUDA 12.4 in WSL passes CPU/GPU
-parity through 4K and Compute Sanitizer memory, race and initialization checks.
-The local 4K blending benchmark measured 3.34x CUDA speedup over one CPU thread,
-including allocation and transfers. Native multi-image registration has also
-stitched three real 10-megapixel photos into a 34.6-megapixel panorama; see
-[native pipeline details](docs/NATIVE_PIPELINE.md).
+## Build and run
 
-## Build and test
-
-The working CUDA build on this machine uses the existing WSL installation. From
-PowerShell in this project directory:
-
-```powershell
-wsl bash scripts/build-linux.sh --cuda --test
-wsl ./build-linux-cuda/stitcher benchmark --width 3840 --height 2160 --backend all --threads 8 --iterations 7
-```
-
-Directly in a Linux/WSL shell, use `bash scripts/build-linux.sh --cuda --test`.
-This build requires `g++`, `nvcc`, and Python 3; CMake is optional. The default
-CUDA architecture is `sm_89`; override with `STITCH_CUDA_ARCH=sm_XX` for another
-GPU. Use `CXX`, `NVCC` and `STITCH_BUILD_DIR` to override compiler/output choices.
-Omit `--cuda` for a CPU-only `build-linux/` build. When a GPU is usable, the
-CUDA test run also exercises CUDA stitching, coverage and benchmark CLI paths.
-
-On this Windows machine, MSYS2 `g++` is available; no CMake installation is needed
-for the fallback build:
-
-```powershell
-./scripts/build.ps1 -Test
-./build/stitcher.exe --help
-```
-
-For Linux, Windows with Visual Studio, or another C++20 toolchain using CMake:
+Linux/WSL needs CMake 3.20+, a C++20 compiler and, for CUDA, nvcc with a supported
+host compiler. Python 3 runs the data/benchmark helpers and CLI tests. Image
+loading, pyramid export and stitching have no Python dependency.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
+make cpu
+make test BACKEND=cpu
+make cuda
+make test
+make data
+./build-cuda/stitcher stitch out/boat.png data/boat1.jpg data/boat2.jpg data/boat3.jpg --backend cuda --threads 8 --report out/boat.json
+make gaussian_test IMAGE=data/boat1.jpg
 ```
 
-With a multi-configuration generator, executables are under `build/Release/`.
-Python 3 enables the CLI integration test; the C++ tests have no Python dependency.
-The checked-in CI configuration defines Linux and Windows CPU builds. Local
-validation uses PowerShell/g++, Linux/WSL direct builds and a Windows MinGW CMake
-build. Native MSVC/CUDA and hosted CI runs remain unverified.
+`make gaussian_test` saves a white-background overview and opens it when a desktop
+viewer is available. `BACKEND=cpu` selects the CPU build. `LEVELS=8` and `THREADS=8`
+can be overridden. Output images are overwritten on repeat runs; input/output
+aliases and symbolic-link output files are rejected.
 
-For CUDA, install the CUDA Toolkit and use its supported host compiler. On Windows,
-run from the Visual Studio developer terminal:
+Equivalent CMake commands:
 
 ```sh
-cmake -S . -B build-cuda -DSTITCH_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=89 -DCMAKE_BUILD_TYPE=Release
-cmake --build build-cuda --config Release --parallel
-ctest --test-dir build-cuda -C Release --output-on-failure
+cmake -S . -B build-cuda -DCMAKE_BUILD_TYPE=Release -DSTITCH_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=89
+cmake --build build-cuda --parallel 4
+ctest --test-dir build-cuda --output-on-failure
 ```
 
-`89` is for the local RTX 4050; change it for other GPUs. See
-[CUDA implementation and validation](docs/CUDA.md), including Compute Sanitizer.
-CUDA is opt-in; asking a CPU-only executable for CUDA produces an error.
+Architecture 89 is for the development RTX 4050. Use the target GPU's architecture
+when building elsewhere. Omit `STITCH_CUDA` for CPU-only builds. Windows CPU builds
+also work with CMake/MinGW or a C++20 MSVC toolchain. The CUDA development path is
+WSL. From PowerShell in this checkout, prefix Linux commands with `wsl`.
 
-## Automatically register and stitch multiple photos
+## Small public interface
 
-```powershell
-wsl ./build-linux-cuda/stitcher panorama panorama.ppm a.ppm b.ppm c.ppm --backend cuda --threads 8 --diagnostics panorama.json
+```cpp
+StitchOptions options;
+options.threads = 8;
+options.backend = Backend::cuda;
+auto result = stitch_images(images, options);
+auto levels = decompose_cuda(image, 8);
 ```
 
-The `panorama` command detects multiscale Harris corners and oriented gradient
-histogram descriptors, matches all pairs, rejects outliers using native normalized
-DLT/RANSAC homographies, constructs a maximum spanning overlap tree, and inverse
-warps/blends images into the first image's frame. Inputs may be unordered, but
-their overlaps must form a connected graph. No OpenCV routines are used by this
-C++ pipeline. Registration, descriptor matching and warping run on CPU; blending
-uses the selected CPU/CUDA backend.
+The names above are in namespace `stitch`. Public types live under
+`include/stitch/`. Host images are row-major interleaved floats. The CPU reference
+and CUDA backend share the same pyramid equations, dimensions and borders.
 
-Diagnostics include features, pair matches/inliers, reprojection error, transforms,
-composition order and stage timing. Defaults are 1200 features per image, a
-1200-pixel registration image limit, and a 40-megapixel canvas limit. Run `--help`
-for tuning flags. Disconnected or unsafe geometry fails explicitly.
+| Read this file | What it does |
+|---|---|
+| `src/cpu_pipeline.cpp` | The CPU helper pipeline, overlap graph and composition |
+| `src/features.cpp` | Dowon's multiscale Harris detector and RootSIFT-style matcher |
+| `src/homography.cpp` | Normalized DLT, deterministic RANSAC and matrix operations |
+| `src/warp.cpp` | Bounded inverse projective warp and coverage/edge weights |
+| `src/cpu_blend.cpp` | Serial/multithreaded numerical reference for all blend stages |
+| `gpu/pipeline.cu` | Upload, Gaussian, Laplacian, band mix, reconstruct, download |
+| `gpu/gaussian.cu` | Horizontal and vertical five-tap reduction kernels |
+| `gpu/laplacian.cu` | Tyler's Laplacian equation with Gaussian expansion |
+| `gpu/blend.cu` | Per-level weighting and coarse-to-fine reconstruction kernels |
+| `gpu/internal.cuh` | Device views, contiguous allocations, expansion and CUDA ownership |
+| `src/image_io.cpp` | stb input/output and the native white-background overview |
+| `src/main.cpp` | Three CLI commands and report/CSV output |
 
-To reproduce the real-photo example (download helper requires Pillow):
+## CPU and GPU flow
 
-```powershell
-python scripts/fetch_samples.py data/external/boat-example --count 3
-wsl ./build-linux-cuda/stitcher panorama boat-panorama.ppm data/external/boat-example/boat1.ppm data/external/boat-example/boat2.ppm data/external/boat-example/boat3.ppm --backend cuda --threads 8 --diagnostics boat-report.json
-```
+The CPU pipeline calls named helpers in this order:
 
-These are planar homographies with sequential multiband composition. Bundle
-adjustment, cylindrical/spherical camera projection, exposure compensation,
-moving-object deghosting and seam optimization remain outside this implementation.
-Large parallax or very wide rotations can still fail. Empty canvas regions are
-black in PPM output.
+1. `detect_all_features`
+2. `match_image_pairs`
+3. `estimate_pair_homographies`
+4. `connect_overlap_graph`
+5. `warp_and_blend`
 
-## Generate and stitch a translation-only pair
+Images may be unordered but must form one connected overlap graph. Image zero is
+the anchor. The graph chooses a maximum spanning tree using inlier support. Each
+new layer is inverse-warped on CPU and combined with the accumulated image using
+an edge-distance mask. Invalid support is extended before filtering and cleared
+from the final image.
 
-```powershell
-./build/stitcher.exe generate data/generated/example --width 640 --height 360 --dx 213 --dy -21 --seed 379
-./build/stitcher.exe stitch data/generated/example/a.ppm data/generated/example/b.ppm output.ppm --threads 8
-```
+The calling CPU thread launches the CUDA stages on one stream, then waits for
+completion before using the output. Explicit copies use pageable host vectors.
+There is no transfer/compute overlap in this version. Device buffers and stream
+lifetimes use RAII. A completion guard drains queued copies on exception paths.
 
-The generator writes exact overlapping scene crops plus `truth.json`. The stitcher
-estimates integer translation by coarse-to-fine normalized correlation. To bypass
-registration, supply `--dx 213 --dy -21`. B's pixel `(x,y)` belongs at
-`(x+dx,y+dy)` in A's coordinate frame. `--max-shift` controls the automatic search
-(default 256 pixels); it requires texture and at least 25% overlap. Repeated
-patterns, rotation, perspective, motion, parallax and subpixel shifts are outside
-this native baseline's supported model.
+CPU workers read immutable inputs and write separate rows/features. Dynamic
+feature work uses a relaxed atomic work index; it hands each index to exactly one
+worker. Worker joins complete a stage before dependent data are read. Warping and
+the reference blender partition output rows. Each GPU sample has one writer;
+stream ordering makes producer/consumer stages safe. No shared-memory kernels are
+used.
 
-The stitcher prepares edge-extended canvases, blends with a Gaussian mask pyramid,
-and clears uncovered corners. Outputs refuse to overwrite existing files. Inputs
-are P6 binary PPM, 8-bit or 16-bit; output is 8-bit PPM. Float images are blended
-without clipping or gamma conversion; file output clips to `[0,1]`.
+## One pyramid contract
 
-For externally aligned image pairs and a single-channel P5 PGM mask:
+This branch adopts the Laplacian teammate's conventions throughout:
 
-```powershell
-./build/stitcher.exe blend aligned/a.ppm aligned/b.ppm aligned/mask.pgm panorama.ppm --coverage aligned/coverage.pgm --levels 5 --threads 8
-```
+- Host RGB is interleaved; device RGB uses three planar float arrays.
+- Reduction uses separable `[1,4,6,4,1]/16`, reflect-101 borders, even source
+  coordinates, and ceiling division of each dimension.
+- Expansion samples coarse neighbors with weights `[1/8,6/8,1/8]` at even fine
+  coordinates and `[1/2,1/2]` at odd coordinates, again reflecting coarse indices.
+- `L[k] = G[k] - expand(G[k+1])`; the last Laplacian level is the Gaussian base.
+- Mask one selects A and zero selects B. Mask levels are Gaussian reductions.
+- Reconstruction uses the same expansion as Laplacian subtraction.
+- Processing stops at 1x1. Float computation preserves signed details and
+  overshoot. PNG output clamps to [0,1]; PFM output preserves signed float values.
 
-Mask one selects A; zero selects B. Add `--backend cuda` in a CUDA-enabled build.
-This is also the integration boundary for independent CPU alignment work.
+The earlier demo used clamped borders and bilinear expansion. Its pixel values
+and old timing results are historical and are not reused as evidence for this
+branch.
 
-## Real photos and reference registration
-
-[Dataset notes](docs/DATASETS.md) link public OpenCV stitching samples. No external
-photographs are bundled. To convert a local photo or generate exact translated
-crops of it, use the optional Pillow helper:
+## Tests and measurements
 
 ```sh
-python scripts/prepare_photo.py photo.jpg data/photo-crops --width 640 --height 480 --dx 200 --dy 20
+ctest --test-dir build-cuda --output-on-failure
+compute-sanitizer --tool memcheck --error-exitcode 1 ./build-cuda/test_pyramid
+compute-sanitizer --tool racecheck --error-exitcode 1 ./build-cuda/test_pipeline
+cmake -S . -B build-tsan -DSTITCH_TSAN=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build-tsan --parallel 4
+ctest --test-dir build-tsan --output-on-failure
 ```
 
-The optional OpenCV reference harness estimates a homography and exports aligned
-inputs for the C++ blender:
+Tests cover analytical reflected filter values, constant/mask invariants,
+reconstruction, odd/tiny/single-axis shapes, signed bands, CPU/GPU parity,
+thread-count determinism, outlier-resistant homographies, disconnected inputs,
+canvas limits, file export and the normal CLI. Dowon's expanded testbench also
+checks up to 256 worker threads and the optional boat photos. Hosted CI defines
+CPU tests on Linux and Windows. It does not claim to run CUDA.
+
+A reproducible blend sweep:
 
 ```sh
-python scripts/register_pair.py photo-a.jpg photo-b.jpg data/registered
-./build/stitcher.exe blend data/registered/a.ppm data/registered/b.ppm data/registered/mask.pgm panorama.ppm --coverage data/registered/coverage.pgm
-python tests/test_registration.py
+python3 tools/benchmark.py ./build-cuda/stitcher --backend cuda --threads 8 --runs 7
 ```
 
-This harness uses OpenCV SIFT/matching/RANSAC/warping as a **testing reference**,
-separate from the project's native CPU registration implementation. It requires
-Python packages `opencv-python` and `numpy`; the crop helper requires `Pillow`.
-They are optional and excluded from C++ performance timing.
-Configure CMake with `-DSTITCH_TEST_OPENCV=ON` to include its tests and the
-registration-to-C++-blender integration check. For the same integration test
-directly in PowerShell, set `$env:STITCH_TEST_EXECUTABLE='./build/stitcher.exe'`
-before running `python tests/test_registration.py`.
+Each size compares an optimized serial CPU, multithread CPU and CUDA, with one
+warmup and identical deterministic synthetic inputs. CSV reports median wall time,
+maximum observed error, and per-stage medians. JSON saves source hashes, Git
+state, CMake flags, hardware/compiler versions and exact commands. Validation,
+packing, allocation and transfers are included in blend wall time. Scene
+generation, file I/O and reference comparison are excluded. The CUDA CSV thread
+count is 1 for its serial host pack/launch work. GPU event times and host wait
+measure overlapping intervals and must not be summed together.
 
-## Benchmark
+For a full-pipeline measurement use `stitch --report result.json`. Its pipeline
+wall time excludes image I/O, which has its own field. Repeated CLI process wall
+time includes startup, decoding, PNG encoding and teardown. Registration/warping
+stay on CPU for both backends.
 
-```powershell
-./build/stitcher.exe benchmark --width 3840 --height 2160 --levels 5 --threads 8 --iterations 5
-python scripts/benchmark.py build/stitcher.exe --threads 8 --iterations 5 --output results
-```
-
-Use `--backend all` for serial CPU, multithread CPU, and CUDA. Each case is warmed
-up, repeated, and checked against the single-thread float reference. CSV records
-median/p95 host wall time, speedup, max absolute error and RMSE. CUDA also records
-median upload/compute/download event durations; CPU event columns are zero.
-Wall times include validation, allocation, blending and CUDA transfers, and exclude
-I/O, scene generation, alignment and output comparison. The sweep helper saves
-CSV and machine/compiler/GPU metadata. Do not compare kernel-only time to the
-single-thread baseline or claim the 3x GPU target from CPU results.
-
-[Local validation and measurements](docs/VALIDATION.md) include the initial CPU
-results. `results/`, generated images and build products are ignored by Git.
-
-For full native panorama timing, including registration, warping, blending,
-startup and file I/O, run in WSL/Linux:
+Nsight commands, when counters are available:
 
 ```sh
-python3 scripts/benchmark_panorama.py build-linux-cuda/stitcher a.ppm b.ppm c.ppm --cuda --iterations 3
+ncu --set basic --launch-count 1 ./build-cuda/stitcher benchmark --size 1024x512 --runs 1 --backend cuda
+nsys profile -o out/stitch ./build-cuda/stitcher stitch out/boat.png data/boat1.jpg data/boat2.jpg --backend cuda
 ```
 
-This launches fresh processes and reports both stage timing and external process
-wall time. Its timing scope differs from the warmed blending microbenchmark.
+Counter availability and actual runs must be recorded with the final report.
+See `VALIDATION.md` for checks executed on this branch.
 
-## Library and next work
+## Data, sources and scope
 
-- `include/stitch/image.hpp`: row-major interleaved float images; arbitrary positive
-  channel count, RGB convention `[0,1]`.
-- `include/stitch/blend.hpp`: Gaussian downsample, bilinear expansion, and
-  `blend_pair(a,b,mask,levels,threads)`.
-- `include/stitch/cuda_blend.hpp`: `blend_pair_cuda` and device timing diagnostics.
-- `include/stitch/alignment.hpp`: synthetic crops, translation estimation, canvas
-  preparation and coverage.
-- `include/stitch/features.hpp`: native multiscale corners, descriptors and matching.
-- `include/stitch/homography.hpp`: normalized DLT, deterministic RANSAC and geometry.
-- `include/stitch/warp.hpp`: bounded multithreaded projective warping and support fill.
-- `include/stitch/panorama.hpp`: overlap graph registration and multi-image composition.
+`make data` downloads OpenCV's boat1/2/3 JPEGs and records source URLs and SHA-256
+hashes. External photos, generated levels, builds and measurements are ignored by
+Git. The codecs come from the teammate Laplacian branch's stb headers with their
+original license text retained. New generated PNGs are visualizations; signed PFM
+files contain the quantitative pyramid results.
 
-Both backends use separable `[1,4,6,4,1]/16` Gaussian filters, clamped borders,
-even-coordinate decimation, ceiling-sized levels and explicit-size bilinear
-expansion at `(x/2,y/2)`. This expansion differs from OpenCV's `pyrUp`, so OpenCV
-multiband output is not a bitwise oracle. `levels` includes the finest level and
-stops at 1x1. CPU thread counts produce identical arithmetic results.
+Source provenance:
 
-Next milestones: profile allocation/transfer/kernel costs, evaluate broader photo
-sets and measured peak memory, verify native MSVC/CUDA builds, and consider global
-registration refinement, camera projection and exposure/seam improvements.
+- Dowon's feature implementation/timing API and extended testbench come from
+  `origin/Dowon_CPU` at `29d82bf` and are refactored into named helpers.
+- Tyler's planar pyramid layout, reflected boundaries, expansion taps and
+  Laplacian equations come from `origin/laplacian` at `1f47be5`. Reduction is
+  expressed as two separable passes. Ownership/error handling is consolidated.
+- Homography and inverse warping come from the shared implementation, cleaned up
+  here. Integration, the reference blend, CLI and tests were developed with Codex
+  assistance. Changes preserve source attribution rather than assigning new team
+  authorship claims.
+- Prior art includes Harris and Stephens (1988), Lowe (2004), Arandjelovic and
+  Zisserman (2012), normalized DLT/RANSAC, Brown and Lowe (2007), and Burt and
+  Adelson (1983). Existing proposal references remain in `proposal-source/ref.bib`.
+
+The geometry is planar, with spanning-tree initialization. Bundle adjustment,
+parallax correction, camera projection, exposure compensation and optimized seams
+are outside this implementation. The default canvas limit is 40 megapixels;
+large host/device allocations can still fail. Device memory is released on
+failure. Native Windows CUDA, cluster measurements and broad real-image quality
+remain to be established on the team's target environments.

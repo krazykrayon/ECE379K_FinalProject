@@ -1,6 +1,0 @@
-{
-  "width": 640, "height": 360,
-  "dx": 213, "dy": -21, "seed": 379,
-  "convention": "b(x,y) maps to world(x+dx,y+dy)",
-  "source": "deterministic synthetic texture, no external assets"
-}

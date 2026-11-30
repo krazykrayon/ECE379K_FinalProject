@@ -1,0 +1,258 @@
+#include "stitch/features.hpp"
+#include "stitch/pipeline.hpp"
+#include "stitch/warp.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <sstream>
+#include <stdexcept>
+
+namespace stitch {
+namespace {
+using Clock = std::chrono::steady_clock;
+
+double milliseconds(Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
+
+void validate_request(const std::vector<Image> &images, const StitchOptions &options) {
+    if (images.size() < 2 || images.size() > 32)
+        throw std::invalid_argument("Use between 2 and 32 overlapping images");
+    if (options.threads < 1 || options.threads > 256 || options.levels < 1 || options.levels > 32 ||
+        options.max_features < 16 || options.max_features > 5000 ||
+        !(options.match_ratio > 0 && options.match_ratio < 1) || !(options.ransac_threshold > 0) ||
+        !std::isfinite(options.ransac_threshold) || options.min_inliers < 4 ||
+        options.max_canvas_pixels == 0)
+        throw std::invalid_argument("Invalid stitching options");
+    if (options.backend == Backend::cuda && !cuda_available())
+        throw std::runtime_error("CUDA backend is unavailable");
+    for (const auto &image : images) {
+        if (image.width < 2 || image.height < 2 || image.channels != 3 ||
+            static_cast<std::size_t>(image.width) > image.pixels.max_size() / image.height / 3 ||
+            image.pixels.size() != static_cast<std::size_t>(image.width) * image.height * 3)
+            throw std::invalid_argument("Stitching requires valid RGB images at least 2x2");
+        for (float value : image.pixels)
+            if (!std::isfinite(value))
+                throw std::invalid_argument("Nonfinite image sample");
+    }
+}
+
+std::vector<std::vector<Feature>> detect_all_features(const std::vector<Image> &images,
+                                                      const StitchOptions &options) {
+    std::vector<std::vector<Feature>> features;
+    features.reserve(images.size());
+    for (const auto &image : images)
+        features.push_back(detect_features(image, options.max_features, options.threads));
+    return features;
+}
+
+struct MatchedPair {
+    std::size_t a;
+    std::size_t b;
+    std::vector<FeatureMatch> matches;
+};
+
+std::vector<MatchedPair> match_image_pairs(const std::vector<std::vector<Feature>> &features,
+                                           const StitchOptions &options) {
+    std::vector<MatchedPair> pairs;
+    for (std::size_t a = 0; a < features.size(); ++a) {
+        for (std::size_t b = a + 1; b < features.size(); ++b) {
+            pairs.push_back(
+                {a, b,
+                 match_features(features[a], features[b], options.match_ratio, options.threads)});
+        }
+    }
+    return pairs;
+}
+
+std::vector<PairAlignment> estimate_pair_homographies(const std::vector<Image> &images,
+                                                      const std::vector<MatchedPair> &matches,
+                                                      const StitchOptions &options) {
+    std::vector<PairAlignment> alignments;
+    for (const auto &pair : matches) {
+        PairAlignment alignment;
+        alignment.a = pair.a;
+        alignment.b = pair.b;
+        alignment.matches = pair.matches.size();
+        if (pair.matches.size() >= static_cast<std::size_t>(options.min_inliers)) {
+            try {
+                const auto fit = estimate_homography(pair.matches, options.ransac_threshold);
+                alignment.fit = stabilize_registration(pair.matches, fit, options.ransac_threshold);
+                const double inlier_fraction =
+                    double(alignment.fit.inliers.size()) / pair.matches.size();
+                alignment.accepted =
+                    alignment.fit.inliers.size() >= static_cast<std::size_t>(options.min_inliers) &&
+                    inlier_fraction >= 0.2;
+                const std::vector<std::pair<int, int>> sizes{
+                    {images[pair.a].width, images[pair.a].height},
+                    {images[pair.b].width, images[pair.b].height}};
+                if (alignment.accepted)
+                    canvas_bounds(sizes, {identity_homography(), alignment.fit.matrix},
+                                  options.max_canvas_pixels);
+            } catch (const std::invalid_argument &) {
+                alignment.accepted = false;
+            } catch (const std::runtime_error &) {
+                alignment.accepted = false;
+            }
+        }
+        alignments.push_back(std::move(alignment));
+    }
+    return alignments;
+}
+
+Registration connect_overlap_graph(const std::vector<std::vector<Feature>> &features,
+                                   std::vector<PairAlignment> pairs) {
+    Registration registration;
+    registration.pairs = std::move(pairs);
+    for (const auto &image_features : features)
+        registration.feature_counts.push_back(image_features.size());
+    registration.image_to_anchor.assign(features.size(), identity_homography());
+    std::vector<bool> connected(features.size(), false);
+    connected[0] = true;
+    registration.order.push_back(0);
+
+    // Prim's maximum spanning tree connects through the strongest accepted edge.
+    while (registration.order.size() < features.size()) {
+        const PairAlignment *best = nullptr;
+        for (const auto &pair : registration.pairs) {
+            if (!pair.accepted || connected[pair.a] == connected[pair.b])
+                continue;
+            if (!best || pair.fit.inliers.size() > best->fit.inliers.size() ||
+                (pair.fit.inliers.size() == best->fit.inliers.size() &&
+                 pair.fit.rmse < best->fit.rmse))
+                best = &pair;
+        }
+        if (!best) {
+            std::ostringstream message;
+            message << "Disconnected overlap graph. Unregistered image indices";
+            for (std::size_t i = 0; i < features.size(); ++i)
+                if (!connected[i])
+                    message << ' ' << i;
+            throw std::runtime_error(message.str());
+        }
+        std::size_t next;
+        if (connected[best->a]) {
+            next = best->b;
+            registration.image_to_anchor[next] =
+                multiply_homographies(registration.image_to_anchor[best->a], best->fit.matrix);
+        } else {
+            next = best->a;
+            registration.image_to_anchor[next] = multiply_homographies(
+                registration.image_to_anchor[best->b], inverse_homography(best->fit.matrix));
+        }
+        connected[next] = true;
+        registration.order.push_back(next);
+    }
+    return registration;
+}
+
+Image prepare_blend_mask(WarpedLayer &composite, WarpedLayer &layer) {
+    Image mask(composite.image.width, composite.image.height, 1);
+    std::size_t overlap = 0;
+    for (std::size_t pixel = 0; pixel < mask.pixels.size(); ++pixel) {
+        const bool have_a = composite.coverage.pixels[pixel] != 0;
+        const bool have_b = layer.coverage.pixels[pixel] != 0;
+        if (have_a && have_b) {
+            ++overlap;
+            mask.pixels[pixel] = composite.weight.pixels[pixel] /
+                                 (composite.weight.pixels[pixel] + layer.weight.pixels[pixel]);
+        } else {
+            mask.pixels[pixel] = have_a ? 1.0f : 0.0f;
+            for (int channel = 0; channel < 3; ++channel) {
+                const auto sample = pixel * 3 + channel;
+                if (have_a)
+                    layer.image.pixels[sample] = composite.image.pixels[sample];
+                if (have_b)
+                    composite.image.pixels[sample] = layer.image.pixels[sample];
+            }
+        }
+        composite.coverage.pixels[pixel] = have_a || have_b ? 1.0f : 0.0f;
+        composite.weight.pixels[pixel] += layer.weight.pixels[pixel];
+    }
+    if (overlap == 0)
+        throw std::runtime_error("Registered images have no overlapping support");
+    return mask;
+}
+
+void add_timings(BlendTimings &total, const BlendTimings &current) {
+    total.total_ms += current.total_ms;
+    total.pack_ms += current.pack_ms;
+    total.allocation_ms += current.allocation_ms;
+    total.upload_ms += current.upload_ms;
+    total.gaussian_ms += current.gaussian_ms;
+    total.laplacian_ms += current.laplacian_ms;
+    total.mix_ms += current.mix_ms;
+    total.reconstruct_ms += current.reconstruct_ms;
+    total.download_ms += current.download_ms;
+    total.wait_ms += current.wait_ms;
+}
+
+Image warp_and_blend(const std::vector<Image> &images, const Registration &registration,
+                     const StitchOptions &options, CpuTimings &cpu, BlendTimings &blending) {
+    const auto bounds =
+        canvas_bounds(images, registration.image_to_anchor, options.max_canvas_pixels);
+    const auto first = registration.order.front();
+    auto start = Clock::now();
+    auto composite =
+        warp_layer(images[first], registration.image_to_anchor[first], bounds, options.threads);
+    extend_into_uncovered(composite.image, composite.coverage);
+    cpu.warp_ms += milliseconds(start);
+
+    for (std::size_t step = 1; step < registration.order.size(); ++step) {
+        const auto index = registration.order[step];
+        start = Clock::now();
+        auto layer =
+            warp_layer(images[index], registration.image_to_anchor[index], bounds, options.threads);
+        cpu.warp_ms += milliseconds(start);
+        start = Clock::now();
+        const auto mask = prepare_blend_mask(composite, layer);
+        cpu.masks_ms += milliseconds(start);
+
+        BlendTimings current;
+        if (options.backend == Backend::cuda)
+            composite.image =
+                blend_cuda(composite.image, layer.image, mask, options.levels, &current);
+        else
+            composite.image = blend_cpu(composite.image, layer.image, mask, options.levels,
+                                        options.threads, &current);
+        add_timings(blending, current);
+
+        start = Clock::now();
+        extend_into_uncovered(composite.image, composite.coverage);
+        cpu.masks_ms += milliseconds(start);
+    }
+    for (std::size_t pixel = 0; pixel < composite.coverage.pixels.size(); ++pixel) {
+        if (composite.coverage.pixels[pixel] == 0)
+            for (int channel = 0; channel < 3; ++channel)
+                composite.image.pixels[pixel * 3 + channel] = 0;
+    }
+    return std::move(composite.image);
+}
+} // namespace
+
+StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions &options) {
+    const auto total_start = Clock::now();
+    validate_request(images, options);
+    StitchResult result;
+
+    auto start = Clock::now();
+    const auto features = detect_all_features(images, options);
+    result.cpu.features_ms = milliseconds(start);
+
+    start = Clock::now();
+    const auto matches = match_image_pairs(features, options);
+    result.cpu.matching_ms = milliseconds(start);
+
+    start = Clock::now();
+    const auto pairs = estimate_pair_homographies(images, matches, options);
+    result.registration = connect_overlap_graph(features, pairs);
+    result.cpu.homography_ms = milliseconds(start);
+
+    result.image =
+        warp_and_blend(images, result.registration, options, result.cpu, result.blending);
+    result.total_ms = milliseconds(total_start);
+    return result;
+}
+
+} // namespace stitch

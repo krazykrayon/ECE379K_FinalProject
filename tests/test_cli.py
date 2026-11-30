@@ -1,100 +1,101 @@
-"""End-to-end CLI regression tests; only Python's standard library required."""
+"""Exercise the public CLI with generated input files and no third-party Python packages."""
+from pathlib import Path
 import csv
 import io
 import json
-from pathlib import Path
+import random
+import struct
 import subprocess
 import sys
 import tempfile
 
-exe = str(Path(sys.argv[1]).resolve())
-test_cuda = "--cuda" in sys.argv[2:]
 
-def run(*args, ok=True):
-    result = subprocess.run([exe, *map(str, args)], capture_output=True, text=True, timeout=120)
-    assert (result.returncode == 0) == ok, (args, result.stdout, result.stderr)
+executable = str(Path(sys.argv[1]).resolve())
+gpu = "--cuda" in sys.argv[2:]
+backend = "cuda" if gpu else "cpu"
+
+
+def run(*arguments, success=True):
+    result = subprocess.run([executable, *map(str, arguments)], capture_output=True, text=True, timeout=120)
+    if gpu and "CUDA backend" in result.stderr and "unavailable" in result.stderr:
+        raise SystemExit(77)
+    assert (result.returncode == 0) == success, (arguments, result.stdout, result.stderr)
     return result
 
-scratch = Path(__file__).resolve().parents[1] / "build"
+
+def read_pfm(path):
+    with path.open("rb") as stream:
+        assert stream.readline().strip() == b"PF"
+        width, height = map(int, stream.readline().split())
+        order = "<" if float(stream.readline()) < 0 else ">"
+        values = struct.unpack(order + "f" * (width * height * 3), stream.read())
+    return width, height, values
+
+
+scratch = Path(__file__).resolve().parents[1] / "build-test"
 scratch.mkdir(exist_ok=True)
-with tempfile.TemporaryDirectory(prefix="stitch_cli_", dir=scratch) as temp:
-    root = Path(temp)
-    data = root / "data"
-    run("generate", data, "--width", 96, "--height", 64, "--dx", 23, "--dy", -7, "--seed", 5)
-    truth = json.loads((data / "truth.json").read_text())
-    assert (truth["dx"], truth["dy"]) == (23, -7)
-    run("generate", data, ok=False)  # Existing files remain protected.
-    explicit = root / "explicit.ppm"
-    automatic = root / "auto.ppm"
-    run("stitch", data / "a.ppm", data / "b.ppm", explicit, "--dx", 23, "--dy", -7, "--threads", 2)
-    estimated = run("stitch", data / "a.ppm", data / "b.ppm", automatic, "--max-shift", 32, "--threads", 2)
-    assert "dx=23 dy=-7" in estimated.stdout, estimated.stdout
-    assert explicit.read_bytes() == automatic.read_bytes()
-    if test_cuda:
-        gpu = root / "gpu.ppm"
-        run("stitch", data / "a.ppm", data / "b.ppm", gpu, "--max-shift", 32, "--backend", "cuda")
-        cpu_bytes = automatic.read_bytes().split(b"\n", 3)
-        gpu_bytes = gpu.read_bytes().split(b"\n", 3)
-        assert cpu_bytes[:3] == gpu_bytes[:3]
-        assert len(cpu_bytes[3]) == len(gpu_bytes[3])
-        assert max(abs(a-b) for a, b in zip(cpu_bytes[3], gpu_bytes[3])) <= 1
-    (root / "mask.pgm").write_bytes(b"P5\n96 64\n255\n" + bytes([255]) * (96 * 64))
-    (root / "coverage.pgm").write_bytes(b"P5\n96 64\n255\n" + bytes([0]) * (96 * 64))
-    selected = root / "selected.ppm"
-    run("blend", data / "a.ppm", data / "b.ppm", root / "mask.pgm", selected, "--threads", 2)
-    assert selected.read_bytes() == (data / "a.ppm").read_bytes()
-    covered = root / "covered.ppm"
-    run("blend", data / "a.ppm", data / "b.ppm", root / "mask.pgm", covered, "--coverage", root / "coverage.pgm")
-    assert covered.read_bytes().endswith(bytes(96 * 64 * 3))
-    if test_cuda:
-        gpu_covered = root / "gpu-covered.ppm"
-        run("blend", data / "a.ppm", data / "b.ppm", root / "mask.pgm", gpu_covered,
-            "--coverage", root / "coverage.pgm", "--backend", "cuda")
-        assert gpu_covered.read_bytes() == covered.read_bytes()
-    run("stitch", data / "a.ppm", data / "b.ppm", explicit, "--dx", 23, ok=False)
-    bench = run("benchmark", "--width", 65, "--height", 33, "--iterations", 2, "--threads", 2, "--csv", root / "bench.csv")
-    rows = list(csv.DictReader(io.StringIO(bench.stdout)))
-    assert len(rows) == 2 and {r["threads"] for r in rows} == {"1", "2"}
-    assert all(float(r["max_abs_error"]) <= 2e-4 and float(r["median_ms"]) > 0 for r in rows)
-    assert (root / "bench.csv").read_text() == bench.stdout
-    native = root / "native"
-    run("generate", native, "--width", 320, "--height", 240, "--dx", 71, "--dy", -9)
-    native_output = root / "native.ppm"
-    native_report = root / "native.json"
-    run("panorama", native_output, native / "a.ppm", native / "b.ppm", "--features", 600,
-        "--threads", 2, "--diagnostics", native_report)
-    report = json.loads(native_report.read_text())
-    assert len(report["images"]) == 2 and report["pairs"][0]["accepted"]
-    h = report["images"][1]["to_anchor"]
-    for x, y in [(30, 30), (280, 200)]:
-        z = h[6] * x + h[7] * y + h[8]
-        assert abs((h[0] * x + h[1] * y + h[2]) / z - x - 71) < 2
-        assert abs((h[3] * x + h[4] * y + h[5]) / z - y + 9) < 2
-    run("panorama", native_output, native / "a.ppm", native / "b.ppm", ok=False)
-    dangling_output = root / "dangling-output.ppm"
+with tempfile.TemporaryDirectory(dir=scratch) as directory:
+    root = Path(directory)
+    source = root / "constant image.ppm"
+    source.write_bytes(b"P6\n7 5\n255\n" + bytes([64, 128, 192]) * 35)
+    run("pyramid", source, root / "pyramid", "--levels", 8, "--backend", backend)
+    sizes = [(7, 5), (4, 3), (2, 2), (1, 1)]
+    for level, size in enumerate(sizes):
+        width, height, gaussian = read_pfm(root / "pyramid" / f"gaussian_{level}.pfm")
+        assert (width, height) == size
+        for index, sample in enumerate(gaussian):
+            assert abs(sample - [64, 128, 192][index % 3] / 255) < 1e-6
+        _, _, laplacian = read_pfm(root / "pyramid" / f"laplacian_{level}.pfm")
+        if level < len(sizes) - 1:
+            assert max(map(abs, laplacian)) < 1e-6
+        else:
+            assert max(abs(a-b) for a, b in zip(gaussian, laplacian)) < 1e-6
+    overview = (root / "pyramid" / "overview.png").read_bytes()
+    assert overview[:8] == b"\x89PNG\r\n\x1a\n"
+    run("pyramid", root / "pyramid/gaussian_0.png", root / "pyramid", success=False)
+    assert (root / "pyramid/gaussian_0.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    run("pyramid", source, root / "pyramid", "--levels", 2, "--backend", backend)
+    assert len(list((root / "pyramid").glob("gaussian_*.pfm"))) == 2
+
+    # Two exact translated crops let the CLI register and stitch without a dataset.
+    width, height = 360, 220
+    texture = bytearray([35] * (width * height * 3))
+    rng = random.Random(379)
+    for _ in range(1100):
+        x, y, radius = rng.randrange(10, width-10), rng.randrange(10, height-10), rng.randrange(2, 7)
+        color = bytes(rng.randrange(40, 250) for _ in range(3))
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                if dx * dx + dy * dy <= radius * radius:
+                    index = ((y + dy) * width + x + dx) * 3
+                    texture[index:index+3] = color
+    paths = []
+    for offset in (0, 70):
+        crop = b"".join(texture[(row*width+offset)*3:(row*width+offset+280)*3] for row in range(200))
+        path = root / f"view-{offset}.ppm"
+        path.write_bytes(b"P6\n280 200\n255\n" + crop)
+        paths.append(path)
+    report = root / "report.json"
+    run("stitch", root / "result.png", *paths, "--backend", backend, "--threads", 2, "--report", report)
+    result = json.loads(report.read_text())
+    assert result["pairs"][0]["accepted"]
+    assert abs(result["images"][1]["to_anchor"][2] - 70) < 2
+    run("stitch", paths[0], *paths, success=False)
     dangling_report = root / "dangling-report.json"
+    dangling_image = root / "dangling-image.png"
     try:
-        dangling_report.symlink_to(dangling_output)
-    except (OSError, NotImplementedError):
-        pass  # Windows can require privileges to create symbolic links.
+        dangling_report.symlink_to(dangling_image)
+    except OSError:
+        pass
     else:
-        run("panorama", dangling_output, native / "a.ppm", native / "b.ppm", "--diagnostics", dangling_report, ok=False)
-        assert not dangling_output.exists()
-    flat = root / "flat.ppm"
-    flat.write_bytes(b"P6\n320 240\n255\n" + bytes([100]) * (320 * 240 * 3))
-    run("panorama", root / "bad-native.ppm", native / "a.ppm", flat, ok=False)
-    if test_cuda:
-        native_gpu = root / "native-gpu.ppm"
-        run("panorama", native_gpu, native / "a.ppm", native / "b.ppm", "--features", 600, "--threads", 2, "--backend", "cuda")
-        a, b = native_output.read_bytes().split(b"\n", 3), native_gpu.read_bytes().split(b"\n", 3)
-        assert a[:3] == b[:3] and len(a[3]) == len(b[3])
-        assert max(abs(x-y) for x, y in zip(a[3], b[3])) <= 1
-    if test_cuda:
-        result = run("benchmark", "--width", 65, "--height", 33, "--iterations", 2, "--threads", 2, "--backend", "all")
-        gpu_rows = list(csv.DictReader(io.StringIO(result.stdout)))
-        assert len(gpu_rows) == 3 and gpu_rows[-1]["backend"] == "cuda"
-        assert all(float(row["max_abs_error"]) <= 2e-4 for row in gpu_rows)
-        assert float(gpu_rows[-1]["compute_median_ms"]) > 0
-    for options in [("--width", "0"), ("--threads", "0"), ("--iterations", "-1"), ("--unknown", "2"), ("--backend", "garbage"), ("--levels",), ("--width", "12x")]:
-        run("benchmark", *options, ok=False)
-print("CLI integration tests passed")
+        run("stitch", dangling_image, *paths, "--report", dangling_report, success=False)
+        assert not dangling_image.exists()
+    bench = run("benchmark", "--size", "65x33", "--runs", 2, "--threads", 2,
+                "--backend", "all" if gpu else "cpu")
+    rows = list(csv.DictReader(io.StringIO(bench.stdout)))
+    assert len(rows) == (3 if gpu else 2)
+    assert all(float(row["max_error"]) <= 2e-5 for row in rows)
+    run("benchmark", "--size", "0x0", success=False)
+    run("pyramid", source, root / "bad", "--levels", 0, success=False)
+
+print("CLI image loading, pyramid export, native stitching and benchmark checks passed")

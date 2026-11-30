@@ -1,0 +1,88 @@
+# Cleanup branch validation
+
+Development check on November 30, 2026. Machine: Intel Core Ultra 9 185H, 22 logical
+CPUs exposed by WSL, NVIDIA RTX 4050 Laptop GPU (6141 MiB), driver 566.26. WSL
+kernel 6.6.114.1, C++ GCC 15.2, CUDA 12.4.131 with GCC 13.4 host compilation.
+CMake release flags and the complete machine/source records are in
+`validation/environment.json`.
+
+## Executed correctness checks
+
+- WSL release CUDA build: eight CTest entries passed. These cover features,
+  normalized DLT/RANSAC, inverse warping, pyramid/reference parity, native
+  multi-image stitching, Dowon's retained extended testbench, CPU CLI and CUDA CLI.
+- ThreadSanitizer CPU build: all seven CTest entries passed, including the
+  1/2/4/8/16/32/64/128/256-worker feature test and normal CLI paths. The test suite
+  completed in about 59 seconds under instrumentation; this is not a performance
+  result.
+- Compute Sanitizer memcheck/initcheck/racecheck on `test_pyramid`: zero errors,
+  zero race hazards. Memcheck on `test_pipeline`: zero errors.
+- Real photos: boat1/2/3, each 3888x2592, produced an 8392x4173 PNG using the clean
+  CPU registration and CUDA blend. The one integration smoke run reported
+  7268 ms pipeline and 3755 ms image I/O. This is one smoke test, not a statistical
+  full-pipeline speedup measurement.
+- Native pyramid export and `make gaussian_test` produced and opened the
+  white-background eight-level overview from boat1. The last Laplacian level is
+  the coarse base by the shared contract.
+
+Tests use analytical reflected filter values, signed residual reconstruction,
+constant and endpoint masks, direct single-level blending, odd/tiny shapes,
+serial/parallel equality, CPU/GPU agreement and known coordinate transforms.
+CPU/GPU tolerance is 2e-5 for normalized input samples; observed benchmark error
+was under 3.6e-7. This allows small fused-arithmetic differences. Results in the
+historical branch used a different expansion/border contract and are not copied
+into this validation record.
+
+## Fresh blend measurements
+
+`python3 tools/benchmark.py ./build-cuda/stitcher --backend cuda --threads 8 --runs 7`
+
+Six levels, fixed seed 379, two aligned random RGB images with an exposure
+mismatch, and a horizontal mask ramp. Seven timed calls follow one warmup per
+backend. Wall time includes validation, host packing, allocation, kernel work,
+transfers and release of temporary buffers. Input construction, file I/O and
+reference comparison are excluded. CPU threads use OS scheduling with no pinning.
+
+| Canvas | CPU 1 thread | CPU 8 threads | CUDA | CPU1/CUDA |
+|---|---:|---:|---:|---:|
+| 640x360 | 30.654 ms | 30.189 ms | 8.213 ms | 3.73x |
+| 1920x1080 | 293.045 ms | 150.653 ms | 45.174 ms | 6.49x |
+| 3840x2160 | 1223.671 ms | 615.521 ms | 309.246 ms | 3.96x |
+
+Raw CSV is `validation/blend.csv`. Metadata includes exact commands, CMake cache,
+compiler/GPU versions and hashes of the measured source. The Git hash in that
+record is the base commit; `working_tree` and `source_sha256` identify the code
+measured during branch development.
+
+The clearest remaining 4K cost is host layout conversion/allocation: the median
+pack/unpack field was 180.890 ms. GPU event medians were 24.444 ms upload,
+3.916 ms Gaussian, 4.474 ms Laplacian, 2.736 ms band mixing, 2.232 ms reconstruction,
+and 10.888 ms download. Each median is independent. Host wait overlaps device
+work and must not be added again. The clean explicit stages intentionally make
+these costs visible; this branch has not optimized buffer reuse or host packing.
+
+These blend-only measurements are exploratory on one laptop. They do not establish
+the proposal's full stitching speedup, cluster behavior or broad image quality.
+The CPU and GPU baselines now share the teammate Gaussian expansion, so comparison
+uses the same mathematical work.
+
+## Nsight pilot
+
+Command:
+
+`ncu --set basic --launch-count 1 ./build-cuda/stitcher benchmark --size 640x360 --runs 1 --backend cuda`
+
+Counters were available. The first horizontal Gaussian reduction reported
+21.18 microseconds, 72.26% SM throughput, 68.55% DRAM throughput and 83.73% achieved
+occupancy. Nsight characterized that launch as compute/memory balanced. It used
+26 registers per thread and zero explicit shared-memory bytes. This is an
+8-pass profiler sample of one small-input launch, not a bottleneck classification
+for every level or the entire pipeline. The instrumented wall times printed in
+that log are not the benchmark table above. Full output is in
+`validation/nsight-compute.txt`.
+
+The final report still needs the team's selected hardware/input sweeps, phase
+plots, a measured optimization before/after experiment, and an independently
+reproduced submitted revision. The repository supplies the interfaces, tests and
+measurement commands for those tasks. No final report, cluster result, team-role
+claim or submission tag is fabricated by this cleanup.
