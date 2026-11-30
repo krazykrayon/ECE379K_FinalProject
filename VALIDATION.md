@@ -11,6 +11,8 @@ CMake release flags and the complete machine/source records are in
 - WSL release CUDA build: eight CTest entries passed. These cover features,
   normalized DLT/RANSAC, inverse warping, pyramid/reference parity, native
   multi-image stitching, Dowon's retained extended testbench, CPU CLI and CUDA CLI.
+- Windows MinGW release CPU build: all seven CTest entries passed, including
+  native image decoding/export and Dowon's expanded testbench.
 - ThreadSanitizer CPU build: all seven CTest entries passed, including the
   1/2/4/8/16/32/64/128/256-worker feature test and normal CLI paths. The test suite
   completed in about 59 seconds under instrumentation; this is not a performance
