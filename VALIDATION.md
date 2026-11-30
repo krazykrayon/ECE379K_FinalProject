@@ -13,6 +13,45 @@ point demo is preserved as a separate CTest target. CUDA warping now produces
 bilinear samples, coverage and edge weights, checked against the CPU reference.
 `make compare` records all three complete-pipeline modes on identical inputs.
 
+Executed update checks: WSL release CUDA build passed all nine tests; the
+CUDA-disabled CPU build passed all eight tests. The retained teammate demo,
+held-out point predictions, noisy/outlier fitting, zero-h33 fallback, CPU/GPU
+warp parity and the complete pipeline are covered. Compute Sanitizer memcheck
+and initcheck reported zero errors on the warp suite; racecheck reported zero
+hazards. Raw logs are `validation/warp-{memcheck,initcheck,racecheck}.txt`.
+Earlier Windows and ThreadSanitizer results below apply to the earlier revision.
+
+
+### Current full-pipeline boat comparison
+
+Measured source revision: `d59a44e`, same laptop/WSL toolchain as below. Command:
+`make compare LEVELS=6 RUNS=3`. Inputs are the three original OpenCV boat photos,
+3888x2592 each; every mode produced an 8392x4173 panorama with identical feature
+counts and image-to-anchor matrices across all twelve calls. Each mode used one
+warmup followed by three measured process launches. CPU worker settings were 1,
+8 and 8 respectively. Phase/process medians are independent.
+
+| Mode | Pipeline median (ms) | Process median (ms) | Pipeline speedup vs CPU1 |
+|---|---:|---:|---:|
+| cpu1 | 17848.172 | 21642.240 | 1.00x |
+| cpu_threads | 10548.305 | 14278.553 | 1.69x |
+| cuda | 7354.853 | 11034.694 | 2.43x |
+
+Pipeline time excludes file I/O; process time includes startup, decoding, encoding
+and teardown. These are exploratory laptop measurements, with OS scheduling,
+fixed mode order and no controlled thermal state. They are not cluster results.
+CPU modes recorded zero GPU-warp event time; every CUDA run recorded a positive
+warp kernel time. Float-level CPU/GPU correctness is checked by the warp and
+pipeline regression suites, separately from these quantized PNG outputs.
+
+Raw medians: `validation/pipeline-summary.csv`; all per-run phase reports:
+`validation/pipeline-runs.json`; commands, machine/build details and source/input
+hashes: `validation/pipeline-environment.json`. Local output PNGs are in
+`results/pipeline/20261130T235119161190Z/` (`cpu1.png`, `cpu_threads.png`, `cuda.png`).
+The CUDA warp currently downloads its outputs for CPU mask/support preparation,
+then blending uploads its inputs again. Eliminating this round trip and reusing
+buffers remains an optimization; the reported times include these costs.
+
 ## Earlier cleanup measurements
 
 Development check on November 30, 2026. Machine: Intel Core Ultra 9 185H, 22 logical

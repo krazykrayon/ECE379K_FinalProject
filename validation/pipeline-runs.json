@@ -1,0 +1,1226 @@
+{
+  "cpu1-1.json": {
+    "backend": "cpu",
+    "threads": 1,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3744.174749,
+      "pipeline": 17848.17202,
+      "features": 736.671048,
+      "matching": 387.349412,
+      "homography": 2.703997,
+      "warp": 2991.073262,
+      "mask_preparation": 1571.561033,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 11978.48741,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 2833.862299,
+      "laplacian": 5132.385703,
+      "mix": 1026.206381,
+      "reconstruct": 2551.041004,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu1-2.json": {
+    "backend": "cpu",
+    "threads": 1,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3690.365633,
+      "pipeline": 17696.59571,
+      "features": 737.762776,
+      "matching": 379.10361,
+      "homography": 2.393927,
+      "warp": 2947.144091,
+      "mask_preparation": 1531.536311,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 11911.74978,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 2749.437228,
+      "laplacian": 5000.028394,
+      "mix": 1000.877865,
+      "reconstruct": 2718.853935,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu1-3.json": {
+    "backend": "cpu",
+    "threads": 1,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3712.646313,
+      "pipeline": 18075.66881,
+      "features": 788.592901,
+      "matching": 394.326708,
+      "homography": 2.408995,
+      "warp": 2941.017919,
+      "mask_preparation": 1583.968268,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 12190.92842,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 3119.074157,
+      "laplacian": 5098.02938,
+      "mix": 979.323302,
+      "reconstruct": 2575.844585,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu1-warmup.json": {
+    "backend": "cpu",
+    "threads": 1,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3782.189181,
+      "pipeline": 18094.77905,
+      "features": 756.709277,
+      "matching": 397.614183,
+      "homography": 2.317268,
+      "warp": 3205.250339,
+      "mask_preparation": 1591.856212,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 11962.40817,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 2922.447054,
+      "laplacian": 5012.562656,
+      "mix": 979.358409,
+      "reconstruct": 2619.095527,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu_threads-1.json": {
+    "backend": "cpu",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3890.054262,
+      "pipeline": 10399.04804,
+      "features": 532.579029,
+      "matching": 68.950927,
+      "homography": 2.649553,
+      "warp": 1634.46452,
+      "mask_preparation": 1765.580233,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 6197.580968,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 1984.953462,
+      "laplacian": 1945.439212,
+      "mix": 663.125229,
+      "reconstruct": 1172.418037,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu_threads-2.json": {
+    "backend": "cpu",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3618.43395,
+      "pipeline": 10548.30457,
+      "features": 527.837312,
+      "matching": 71.115488,
+      "homography": 2.246645,
+      "warp": 1283.441585,
+      "mask_preparation": 1583.452761,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 6900.400124,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 2132.60996,
+      "laplacian": 2056.758451,
+      "mix": 792.63819,
+      "reconstruct": 1495.018309,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu_threads-3.json": {
+    "backend": "cpu",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3630.160971,
+      "pipeline": 10598.26774,
+      "features": 435.73173,
+      "matching": 68.739668,
+      "homography": 2.324019,
+      "warp": 1519.408068,
+      "mask_preparation": 1733.891823,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 6660.219995,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 2351.380084,
+      "laplacian": 1988.774132,
+      "mix": 725.94901,
+      "reconstruct": 1164.575046,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cpu_threads-warmup.json": {
+    "backend": "cpu",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3788.289437,
+      "pipeline": 9765.484438,
+      "features": 484.199594,
+      "matching": 68.264075,
+      "homography": 2.295132,
+      "warp": 1300.224595,
+      "mask_preparation": 1563.247321,
+      "warp_upload": 0,
+      "warp_kernel": 0,
+      "warp_download": 0,
+      "blend_total": 6168.38788,
+      "pack": 0,
+      "allocation": 0,
+      "upload": 0,
+      "gaussian": 1932.137205,
+      "laplacian": 1933.460008,
+      "mix": 680.604052,
+      "reconstruct": 1187.583835,
+      "download": 0,
+      "host_wait": 0
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cuda-1.json": {
+    "backend": "cuda",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3545.527488,
+      "pipeline": 7354.853423,
+      "features": 578.153454,
+      "matching": 73.267231,
+      "homography": 3.316208,
+      "warp": 1512.423611,
+      "mask_preparation": 1540.217249,
+      "warp_upload": 40.93824005,
+      "warp_kernel": 87.6147213,
+      "warp_download": 235.4597778,
+      "blend_total": 3460.71156,
+      "pack": 2458.901696,
+      "allocation": 32.244098,
+      "upload": 234.049881,
+      "gaussian": 38.79286385,
+      "laplacian": 30.84902477,
+      "mix": 26.94041538,
+      "reconstruct": 17.39161587,
+      "download": 93.47808075,
+      "host_wait": 0.062018
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cuda-2.json": {
+    "backend": "cuda",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3667.977886,
+      "pipeline": 7456.952073,
+      "features": 577.515123,
+      "matching": 71.134636,
+      "homography": 2.538225,
+      "warp": 1529.483189,
+      "mask_preparation": 1709.962514,
+      "warp_upload": 42.42307281,
+      "warp_kernel": 87.42831993,
+      "warp_download": 231.2973404,
+      "blend_total": 3385.55046,
+      "pack": 2363.980675,
+      "allocation": 44.682353,
+      "upload": 226.7748184,
+      "gaussian": 37.86876678,
+      "laplacian": 33.35065651,
+      "mix": 24.4049921,
+      "reconstruct": 17.42438412,
+      "download": 105.6754532,
+      "host_wait": 0.050529
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cuda-3.json": {
+    "backend": "cuda",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3507.922642,
+      "pipeline": 7153.774087,
+      "features": 409.915411,
+      "matching": 67.520059,
+      "homography": 2.359677,
+      "warp": 1563.916868,
+      "mask_preparation": 1501.386326,
+      "warp_upload": 35.32905674,
+      "warp_kernel": 93.08770943,
+      "warp_download": 228.9864044,
+      "blend_total": 3429.727239,
+      "pack": 2426.696487,
+      "allocation": 40.83727,
+      "upload": 211.7052155,
+      "gaussian": 34.20633698,
+      "laplacian": 36.82815933,
+      "mix": 24.18688011,
+      "reconstruct": 18.348032,
+      "download": 89.94543839,
+      "host_wait": 0.0753
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  },
+  "cuda-warmup.json": {
+    "backend": "cuda",
+    "threads": 8,
+    "levels": 6,
+    "width": 8392,
+    "height": 4173,
+    "timings_ms": {
+      "file_io": 3594.993565,
+      "pipeline": 7245.137081,
+      "features": 564.660024,
+      "matching": 75.863582,
+      "homography": 2.640166,
+      "warp": 1631.613558,
+      "mask_preparation": 1570.653189,
+      "warp_upload": 39.01107121,
+      "warp_kernel": 89.69548798,
+      "warp_download": 258.7594223,
+      "blend_total": 3218.442127,
+      "pack": 2225.717585,
+      "allocation": 41.690369,
+      "upload": 235.4090271,
+      "gaussian": 36.60633659,
+      "laplacian": 32.9216013,
+      "mix": 26.64038372,
+      "reconstruct": 17.68140841,
+      "download": 86.94688034,
+      "host_wait": 0.040078
+    },
+    "images": [
+      {
+        "index": 0,
+        "features": 1200,
+        "to_anchor": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 1,
+        "features": 1200,
+        "to_anchor": [
+          0.8093761646,
+          0.004858832334,
+          1214.970436,
+          -0.06277198478,
+          0.941548384,
+          57.54020827,
+          -5.089857413e-05,
+          3.243120074e-06,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "features": 1200,
+        "to_anchor": [
+          0.5821530516,
+          0.006649140955,
+          2595.579337,
+          -0.1496983461,
+          0.93511118,
+          135.0054718,
+          -0.000108057723,
+          4.337054606e-07,
+          1
+        ]
+      }
+    ],
+    "pairs": [
+      {
+        "a": 0,
+        "b": 1,
+        "matches": 364,
+        "inliers": 203,
+        "rmse_px": 1.716198428,
+        "accepted": true
+      },
+      {
+        "a": 0,
+        "b": 2,
+        "matches": 158,
+        "inliers": 87,
+        "rmse_px": 1.777503555,
+        "accepted": true
+      },
+      {
+        "a": 1,
+        "b": 2,
+        "matches": 459,
+        "inliers": 174,
+        "rmse_px": 1.83751488,
+        "accepted": true
+      }
+    ]
+  }
+}
