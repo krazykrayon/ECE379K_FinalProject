@@ -13,6 +13,10 @@ CMake release flags and the complete machine/source records are in
   multi-image stitching, Dowon's retained extended testbench, CPU CLI and CUDA CLI.
 - Windows MinGW release CPU build: all seven CTest entries passed, including
   native image decoding/export and Dowon's expanded testbench.
+- Fresh local clone of revision `63289c7`: the documented `make cuda`, `make data`
+  and `make test` commands completed successfully; all eight tests passed. CMake
+  was supplied on PATH as a build prerequisite. This checks repository contents
+  and the documented commands on the development machine, not a second machine.
 - ThreadSanitizer CPU build: all seven CTest entries passed, including the
   1/2/4/8/16/32/64/128/256-worker feature test and normal CLI paths. The test suite
   completed in about 59 seconds under instrumentation; this is not a performance
