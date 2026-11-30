@@ -1,6 +1,6 @@
 # Image stitcher
 
-C++20 CPU registration and CUDA multiband blending, with one image contract and
+C++20 CPU registration with CPU/CUDA warping and multiband blending, with one image contract and
 one command-line program. JPEG, PNG and PPM input use the vendored stb codecs.
 
 ## Build and run
@@ -37,6 +37,36 @@ when building elsewhere. Omit `STITCH_CUDA` for CPU-only builds. Windows CPU bui
 also work with CMake/MinGW or a C++20 MSVC toolchain. The CUDA development path is
 WSL. From PowerShell in this checkout, prefix Linux commands with `wsl`.
 
+## Three comparison modes
+
+Use the same executable, images, feature settings and pyramid depth for all modes:
+
+| Mode | Options | Work placement |
+|---|---|---|
+| Serial baseline | `--backend cpu --threads 1` | CPU only, one application worker |
+| Multithread baseline | `--backend cpu --threads 8` | CPU only, parallel feature/warp/blend helpers |
+| Accelerated | `--backend cuda --threads 8` | CPU registration/masks; GPU warp and blend |
+
+Homography/RANSAC remains serial in all modes. No GPU work is called by the CPU
+modes, even when using the CUDA-enabled executable. A separate `make cpu` build
+also works without CUDA installed.
+
+```sh
+# Compare the complete pipeline on the boat images: one warmup, three runs per mode.
+make compare
+# CPU-only comparison, after make cpu:
+make compare BACKEND=cpu
+# Compare only blending with synthetic aligned images:
+./build-cuda/stitcher benchmark --backend all --threads 8 --runs 7 --size 1920x1080
+```
+
+`make compare` saves a timestamped `results/pipeline/` folder containing one PNG
+per mode, every run's phase report, a median summary CSV, input/source hashes,
+build/machine information and exact commands. `RUNS=7`, `THREADS=8`, `LEVELS=6`
+and `IMAGES="data/boat1.jpg data/boat2.jpg"` may be overridden. Each CLI call
+decodes/encodes its images; process time includes this, while pipeline time does
+not. The blend benchmark does not measure registration or warping.
+
 ## Small public interface
 
 ```cpp
@@ -55,10 +85,11 @@ and CUDA backend share the same pyramid equations, dimensions and borders.
 |---|---|
 | `src/cpu_pipeline.cpp` | The CPU helper pipeline, overlap graph and composition |
 | `src/features.cpp` | Dowon's multiscale Harris detector and RootSIFT-style matcher |
-| `src/homography.cpp` | Normalized DLT, deterministic RANSAC and matrix operations |
+| `src/homography.cpp` | Teammate four-point solver, normalization, DLT refits and RANSAC |
 | `src/warp.cpp` | Bounded inverse projective warp and coverage/edge weights |
 | `src/cpu_blend.cpp` | Serial/multithreaded numerical reference for all blend stages |
 | `gpu/pipeline.cu` | Upload, Gaussian, Laplacian, band mix, reconstruct, download |
+| `gpu/warp.cu` | Inverse homography, bilinear samples, coverage and edge weights |
 | `gpu/gaussian.cu` | Horizontal and vertical five-tap reduction kernels |
 | `gpu/laplacian.cu` | Tyler's Laplacian equation with Gaussian expansion |
 | `gpu/blend.cu` | Per-level weighting and coarse-to-fine reconstruction kernels |
@@ -78,11 +109,18 @@ The CPU pipeline calls named helpers in this order:
 
 Images may be unordered but must form one connected overlap graph. Image zero is
 the anchor. The graph chooses a maximum spanning tree using inlier support. Each
-new layer is inverse-warped on CPU and combined with the accumulated image using
+new layer is inverse-warped on the selected CPU/CUDA backend and combined with the accumulated image using
 an edge-distance mask. Invalid support is extended before filtering and cleared
 from the final image.
 
-The calling CPU thread launches the CUDA stages on one stream, then waits for
+The CUDA path first uploads each original image and runs `gpu/warp.cu`. Warped
+images, coverage and weights return to the host for mask preparation and support
+extension, then the blender uploads its inputs. This is a tested staged GPU
+pipeline; keeping those intermediates on the device is a remaining optimization.
+Feature detection, matching, RANSAC, canvas calculation, masks and support fill
+remain on the CPU. GPU work includes inverse warping and all pyramid blend stages.
+
+The calling CPU thread launches each CUDA call on one stream, then waits for
 completion before using the output. Explicit copies use pageable host vectors.
 There is no transfer/compute overlap in this version. Device buffers and stream
 lifetimes use RAII. A completion guard drains queued copies on exception paths.
@@ -148,8 +186,11 @@ measure overlapping intervals and must not be summed together.
 
 For a full-pipeline measurement use `stitch --report result.json`. Its pipeline
 wall time excludes image I/O, which has its own field. Repeated CLI process wall
-time includes startup, decoding, PNG encoding and teardown. Registration/warping
-stay on CPU for both backends.
+time includes startup, decoding, PNG encoding and teardown. Registration stays on CPU for both backends; warping follows `--backend`.
+The `warp` field is selected-backend wall time, including validation, allocations
+and transfers for CUDA. `warp_upload`, `warp_kernel` and `warp_download` are CUDA
+event measurements. They are included in `warp`, not extra time to add to it.
+The unprefixed Gaussian/blend transfer fields describe blending only.
 
 Nsight commands, when counters are available:
 
@@ -176,9 +217,17 @@ Source provenance:
 - Tyler's planar pyramid layout, reflected boundaries, expansion taps and
   Laplacian equations come from `origin/laplacian` at `1f47be5`. Reduction is
   expressed as two separable passes. Ownership/error handling is consolidated.
-- Homography and inverse warping come from the shared implementation, cleaned up
-  here. Integration, the reference blend, CLI and tests were developed with Codex
-  assistance. Changes preserve source attribution rather than assigning new team
+- The four-pair Gauss-Jordan homography solver comes from
+  `alignment_and_transformation` at `e28ff40`, `alignment_checkpoint/main.cpp`.
+  It is integrated into normalized minimal fitting/RANSAC in `src/homography.cpp`.
+  Homogeneous DLT remains for noisy consensus refits and cases where fixing h33
+  to one cannot express the transform. `tests/alignment_checkpoint.cpp` preserves
+  the branch's standalone three-case demo. Additional tests use held-out points,
+  large coordinates, outliers, degenerate geometry and the zero-h33 case.
+- That branch has point transformation, not a new image-warp implementation.
+  CPU inverse warping comes from the shared implementation. `gpu/warp.cu` adapts
+  its validated inverse mapping, bilinear sampling and support semantics to CUDA.
+  Integration, CUDA warping, the reference blend, CLI and tests use Codex assistance. Changes preserve source attribution rather than assigning new team
   authorship claims.
 - Prior art includes Harris and Stephens (1988), Lowe (2004), Arandjelovic and
   Zisserman (2012), normalized DLT/RANSAC, Brown and Lowe (2007), and Burt and

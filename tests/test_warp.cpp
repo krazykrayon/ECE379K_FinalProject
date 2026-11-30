@@ -1,3 +1,4 @@
+#include "stitch/pyramid.hpp"
 #include "stitch/warp.hpp"
 #include <algorithm>
 #include <cmath>
@@ -74,6 +75,39 @@ int main() {
                 "warp threading must be deterministic");
         for (float value : serial.image.pixels)
             require(std::abs(value - 0.37f) < 1e-6, "constant warp must not acquire black edges");
+#ifdef STITCH_WITH_CUDA
+        if (stitch::cuda_available()) {
+            // Nonconstant samples expose incorrect interpolation and channel layout.
+            for (int channels : {1, 3, 4}) {
+                for (const auto shape : {std::pair{1, 1}, {1, 19}, {23, 1}, {37, 29}}) {
+                    stitch::Image input(shape.first, shape.second, channels);
+                    for (std::size_t i = 0; i < input.pixels.size(); ++i)
+                        input.pixels[i] = float((i * 37) % 251) / 251;
+                    for (const auto &transform : {identity, shift, rotate, half, perspective}) {
+                        const auto canvas = stitch::canvas_bounds({input}, {transform});
+                        const auto expected = stitch::warp_layer(input, transform, canvas);
+                        stitch::WarpTimings timing;
+                        const auto actual =
+                            stitch::warp_layer_cuda(input, transform, canvas, &timing);
+                        require(actual.coverage.pixels == expected.coverage.pixels,
+                                "CUDA warp support mismatch");
+                        for (std::size_t i = 0; i < expected.image.pixels.size(); ++i)
+                            require(std::abs(actual.image.pixels[i] - expected.image.pixels[i]) <
+                                        2e-5,
+                                    "CUDA warp interpolated sample mismatch");
+                        for (std::size_t i = 0; i < expected.weight.pixels.size(); ++i)
+                            require(std::abs(actual.weight.pixels[i] - expected.weight.pixels[i]) <
+                                        2e-5,
+                                    "CUDA warp edge weight mismatch");
+                        require(timing.total_ms > 0 && timing.kernel_ms >= 0,
+                                "CUDA warp timing missing");
+                    }
+                }
+            }
+            rejects([&] { stitch::warp_layer_cuda(image, stitch::Matrix3{}, bounds); });
+            rejects([&] { stitch::warp_layer_cuda(image, identity, {0, 1, 0, 0}); });
+        }
+#endif
         stitch::Image fill(7, 5, 3), support(7, 5, 1);
         support(1, 2) = 1;
         support(5, 2) = 1;

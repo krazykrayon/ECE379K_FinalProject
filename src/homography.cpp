@@ -60,6 +60,49 @@ NormalizedPoints normalize_points(const std::vector<Point2> &points) {
     return out;
 }
 
+// Adapted from alignment_and_transformation:e28ff40, alignment_checkpoint/main.cpp.
+// Four pairs determine eight unknowns with h33 fixed to one. The caller supplies
+// normalized coordinates; homogeneous DLT handles cases this gauge cannot express.
+using EquationSystem = std::array<std::array<double, 9>, 8>;
+
+std::array<double, 8> solve_equations(EquationSystem equations) {
+    for (std::size_t column = 0; column < 8; ++column) {
+        std::size_t pivot_row = column;
+        for (std::size_t row = column + 1; row < 8; ++row)
+            if (std::abs(equations[row][column]) > std::abs(equations[pivot_row][column]))
+                pivot_row = row;
+        if (std::abs(equations[pivot_row][column]) < 1e-12)
+            throw std::invalid_argument("Four-point equations need homogeneous DLT");
+        std::swap(equations[column], equations[pivot_row]);
+        const double pivot = equations[column][column];
+        for (double &entry : equations[column])
+            entry /= pivot;
+        for (std::size_t row = 0; row < 8; ++row) {
+            if (row == column)
+                continue;
+            const double factor = equations[row][column];
+            for (std::size_t entry = 0; entry < 9; ++entry)
+                equations[row][entry] -= factor * equations[column][entry];
+        }
+    }
+    std::array<double, 8> solution{};
+    for (std::size_t row = 0; row < 8; ++row)
+        solution[row] = equations[row][8];
+    return solution;
+}
+
+Matrix3 solve_four_pairs(const std::vector<Point2> &source, const std::vector<Point2> &target) {
+    EquationSystem equations{};
+    for (std::size_t index = 0; index < 4; ++index) {
+        const auto [x, y] = source[index];
+        const auto [u, v] = target[index];
+        equations[2 * index] = {x, y, 1, 0, 0, 0, -u * x, -u * y, u};
+        equations[2 * index + 1] = {0, 0, 0, x, y, 1, -v * x, -v * y, v};
+    }
+    const auto h = solve_equations(equations);
+    return {h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1};
+}
+
 // Symmetric 9x9 eigensystem using cyclic Jacobi rotations. The fixed traversal
 // also makes minimal samples and serial RANSAC reproducible for a given build.
 Matrix3 null_vector(std::array<double, 81> a) {
@@ -234,9 +277,18 @@ Matrix3 fit_homography(const std::vector<Point2> &source, const std::vector<Poin
         throw std::invalid_argument("Homography requires at least four paired coordinates");
     const auto normalized_source = normalize_points(source);
     const auto normalized_target = normalize_points(target);
-    const auto normal_matrix =
-        build_dlt_normal_matrix(normalized_source.points, normalized_target.points);
-    const Matrix3 normalized_model = null_vector(normal_matrix);
+    Matrix3 normalized_model;
+    if (source.size() == 4) {
+        try {
+            normalized_model = solve_four_pairs(normalized_source.points, normalized_target.points);
+        } catch (const std::invalid_argument &) {
+            normalized_model = null_vector(
+                build_dlt_normal_matrix(normalized_source.points, normalized_target.points));
+        }
+    } else {
+        normalized_model = null_vector(
+            build_dlt_normal_matrix(normalized_source.points, normalized_target.points));
+    }
     const Matrix3 model =
         multiply_homographies(inverse_homography(normalized_target.transform),
                               multiply_homographies(normalized_model, normalized_source.transform));

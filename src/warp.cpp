@@ -134,18 +134,23 @@ CanvasBounds canvas_bounds(const std::vector<std::pair<int, int>> &dimensions,
     return {static_cast<int>(w), static_cast<int>(h), origin_x, origin_y};
 }
 
-WarpedLayer warp_layer(const Image &source, const Matrix3 &transform, const CanvasBounds &canvas,
-                       int threads) {
+Matrix3 prepare_inverse_warp(const Image &source, const Matrix3 &transform,
+                             const CanvasBounds &canvas) {
     validate_image(source);
     (void)validate_transform(transform, source.width, source.height);
     if (canvas.width <= 0 || canvas.height <= 0 || !std::isfinite(canvas.origin_x) ||
         !std::isfinite(canvas.origin_y))
         throw std::invalid_argument("invalid warp canvas");
+    return inverse_homography(transform);
+}
+
+WarpedLayer warp_layer(const Image &source, const Matrix3 &transform, const CanvasBounds &canvas,
+                       int threads) {
+    const auto inverse = prepare_inverse_warp(source, transform, canvas);
     if (threads < 1)
         throw std::invalid_argument("warp threads must be positive");
     // Every destination pixel pulls one interpolated sample from the source.
     // Workers own disjoint output rows and read immutable source/transform data.
-    const auto inverse = inverse_homography(transform);
     WarpedLayer layer{Image(canvas.width, canvas.height, source.channels),
                       Image(canvas.width, canvas.height, 1), Image(canvas.width, canvas.height, 1)};
     parallel_rows(canvas.height, canvas.width, source.channels, threads, [&](int begin, int end) {

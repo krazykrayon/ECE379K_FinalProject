@@ -2,6 +2,7 @@
 
 #include "stitch/homography.hpp"
 #include "stitch/pyramid.hpp"
+#include "stitch/warp.hpp"
 #include <vector>
 
 namespace stitch {
@@ -38,7 +39,7 @@ struct CpuTimings {
     double features_ms = 0;
     double matching_ms = 0;
     double homography_ms = 0;
-    double warp_ms = 0;
+    double warp_ms = 0; // Selected backend wall time, including CUDA transfers when selected.
     double masks_ms = 0;
 };
 
@@ -47,11 +48,12 @@ struct StitchResult {
     Registration registration;
     CpuTimings cpu;
     BlendTimings blending;
+    WarpTimings gpu_warp;
     double total_ms = 0;
 };
 
 // CPU stages use helper functions in cpu_pipeline.cpp. The calling thread
-// launches and waits for each selected blend backend after preparing its inputs.
+// launches and waits for the selected warp and blend backends.
 StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions &options);
 
 } // namespace stitch

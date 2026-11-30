@@ -98,6 +98,9 @@ void write_report(const std::filesystem::path &path, const stitch::StitchResult 
          << ", \"homography\": " << result.cpu.homography_ms
          << ",\n    \"warp\": " << result.cpu.warp_ms
          << ", \"mask_preparation\": " << result.cpu.masks_ms
+         << ", \"warp_upload\": " << result.gpu_warp.upload_ms
+         << ", \"warp_kernel\": " << result.gpu_warp.kernel_ms
+         << ", \"warp_download\": " << result.gpu_warp.download_ms
          << ",\n    \"blend_total\": " << result.blending.total_ms
          << ", \"pack\": " << result.blending.pack_ms
          << ", \"allocation\": " << result.blending.allocation_ms

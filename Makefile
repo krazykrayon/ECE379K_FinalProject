@@ -3,9 +3,11 @@ IMAGE ?= data/boat1.jpg
 THREADS ?= 8
 LEVELS ?= 8
 BACKEND ?= cuda
+IMAGES ?= data/boat1.jpg data/boat2.jpg data/boat3.jpg
+RUNS ?= 3
 BUILD := build-$(BACKEND)
 
-.PHONY: cpu cuda test gaussian_test data benchmark
+.PHONY: cpu cuda test gaussian_test data benchmark compare
 cpu:
 	@$(CMAKE) -S . -B build-cpu -DCMAKE_BUILD_TYPE=Release
 	@$(CMAKE) --build build-cpu --parallel
@@ -27,3 +29,6 @@ data:
 
 benchmark:
 	@python3 tools/benchmark.py ./$(BUILD)/stitcher --backend $(BACKEND) --threads $(THREADS)
+
+compare:
+	@python3 tools/compare_pipeline.py ./$(BUILD)/stitcher $(IMAGES) --threads $(THREADS) --runs $(RUNS) --levels $(LEVELS) $(if $(filter cpu,$(BACKEND)),--cpu-only,)

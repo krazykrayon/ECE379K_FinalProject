@@ -84,6 +84,7 @@ int main() {
         if (stitch::cuda_available()) {
             options.backend = stitch::Backend::cuda;
             const auto gpu = stitch::stitch_images(images, options);
+            require(gpu.gpu_warp.kernel_ms > 0, "CUDA pipeline did not record GPU warping");
             require(gpu.image.pixels.size() == serial.image.pixels.size(), "CUDA canvas mismatch");
             for (std::size_t sample = 0; sample < serial.image.pixels.size(); ++sample)
                 require(std::isfinite(gpu.image.pixels[sample]) &&

@@ -1,5 +1,20 @@
 # Cleanup branch validation
 
+## Alignment integration and GPU warp update
+
+The records below describe the earlier cleanup revision. Full-pipeline timings
+from that revision used CPU warping and must not be presented as measurements of
+the new GPU-warp path. The blend-only benchmark still measures blending alone.
+
+This update integrates `alignment_and_transformation` at `e28ff40`: its four-pair
+elimination solver is used after point normalization in RANSAC minimal fits.
+Homogeneous DLT remains for noisy refits and a zero-h33 fallback. The branch's
+point demo is preserved as a separate CTest target. CUDA warping now produces
+bilinear samples, coverage and edge weights, checked against the CPU reference.
+`make compare` records all three complete-pipeline modes on identical inputs.
+
+## Earlier cleanup measurements
+
 Development check on November 30, 2026. Machine: Intel Core Ultra 9 185H, 22 logical
 CPUs exposed by WSL, NVIDIA RTX 4050 Laptop GPU (6141 MiB), driver 566.26. WSL
 kernel 6.6.114.1, C++ GCC 15.2, CUDA 12.4.131 with GCC 13.4 host compilation.

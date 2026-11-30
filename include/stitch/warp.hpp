@@ -32,6 +32,20 @@ struct WarpedLayer {
     Image weight;   // Positive source-edge distance within support; 0 outside.
 };
 
+// Shared host validation and matrix inversion for both warp backends.
+Matrix3 prepare_inverse_warp(const Image &source, const Matrix3 &image_to_anchor,
+                             const CanvasBounds &canvas);
+
+struct WarpTimings {
+    double total_ms = 0; // Host wall time including validation, allocations and transfers.
+    double upload_ms = 0;
+    double kernel_ms = 0;
+    double download_ms = 0;
+};
+
+WarpedLayer warp_layer_cuda(const Image &source, const Matrix3 &image_to_anchor,
+                            const CanvasBounds &canvas, WarpTimings *timings = nullptr);
+
 WarpedLayer warp_layer(const Image &source, const Matrix3 &image_to_anchor,
                        const CanvasBounds &canvas, int threads = 1);
 

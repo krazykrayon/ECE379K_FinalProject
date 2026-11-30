@@ -188,22 +188,38 @@ void add_timings(BlendTimings &total, const BlendTimings &current) {
     total.wait_ms += current.wait_ms;
 }
 
+WarpedLayer warp_selected(const Image &image, const Matrix3 &transform, const CanvasBounds &bounds,
+                          const StitchOptions &options, WarpTimings &total) {
+    if (options.backend == Backend::cpu)
+        return warp_layer(image, transform, bounds, options.threads);
+    WarpTimings current;
+    auto result = warp_layer_cuda(image, transform, bounds, &current);
+    total.total_ms += current.total_ms;
+    total.upload_ms += current.upload_ms;
+    total.kernel_ms += current.kernel_ms;
+    total.download_ms += current.download_ms;
+    return result;
+}
+
 Image warp_and_blend(const std::vector<Image> &images, const Registration &registration,
-                     const StitchOptions &options, CpuTimings &cpu, BlendTimings &blending) {
+                     const StitchOptions &options, CpuTimings &cpu, BlendTimings &blending,
+                     WarpTimings &gpu_warp) {
     const auto bounds =
         canvas_bounds(images, registration.image_to_anchor, options.max_canvas_pixels);
     const auto first = registration.order.front();
     auto start = Clock::now();
-    auto composite =
-        warp_layer(images[first], registration.image_to_anchor[first], bounds, options.threads);
-    extend_into_uncovered(composite.image, composite.coverage);
+    auto composite = warp_selected(images[first], registration.image_to_anchor[first], bounds,
+                                   options, gpu_warp);
     cpu.warp_ms += milliseconds(start);
+    start = Clock::now();
+    extend_into_uncovered(composite.image, composite.coverage);
+    cpu.masks_ms += milliseconds(start);
 
     for (std::size_t step = 1; step < registration.order.size(); ++step) {
         const auto index = registration.order[step];
         start = Clock::now();
-        auto layer =
-            warp_layer(images[index], registration.image_to_anchor[index], bounds, options.threads);
+        auto layer = warp_selected(images[index], registration.image_to_anchor[index], bounds,
+                                   options, gpu_warp);
         cpu.warp_ms += milliseconds(start);
         start = Clock::now();
         const auto mask = prepare_blend_mask(composite, layer);
@@ -249,8 +265,8 @@ StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions
     result.registration = connect_overlap_graph(features, pairs);
     result.cpu.homography_ms = milliseconds(start);
 
-    result.image =
-        warp_and_blend(images, result.registration, options, result.cpu, result.blending);
+    result.image = warp_and_blend(images, result.registration, options, result.cpu, result.blending,
+                                  result.gpu_warp);
     result.total_ms = milliseconds(total_start);
     return result;
 }

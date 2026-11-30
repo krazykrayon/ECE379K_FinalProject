@@ -18,7 +18,8 @@ Matrix3 inverse_homography(const Matrix3 &matrix);
 // Rejects nonfinite coordinates and points on/too close to the projective horizon.
 Point2 project_point(const Matrix3 &matrix, Point2 point);
 
-// Hartley-normalized homogeneous DLT, solved with a small Jacobi eigensolver.
+// Hartley normalization; teammate four-pair elimination for minimal fits,
+// homogeneous DLT/Jacobi for noisy refits and a zero-h33 fallback.
 // At least four correspondences are required. Degenerate geometry is rejected.
 Matrix3 fit_homography(const std::vector<Point2> &source, const std::vector<Point2> &target);
 

@@ -45,6 +45,28 @@ int main() {
             require(distance(stitch::project_point(four, p), stitch::project_point(truth, p)) <
                         1e-7,
                     "four-point normalized DLT mismatch");
+        // Validate the teammate examples on additional points not used for fitting.
+        for (const stitch::Matrix3 model : {stitch::Matrix3{1, 0, 40, 0, 1, 20, 0, 0, 1},
+                                            stitch::Matrix3{1.5, 0, 10, 0, .5, 20, 0, 0, 1},
+                                            stitch::Matrix3{1, 0, 40, 0, 1, 20, .001, 0, 1}}) {
+            std::vector<stitch::Point2> corners{{0, 0}, {200, 0}, {200, 100}, {0, 100}}, mapped;
+            for (auto p : corners)
+                mapped.push_back(stitch::project_point(model, p));
+            const auto fitted = stitch::fit_homography(corners, mapped);
+            for (auto p : {stitch::Point2{31, 27}, {150, 75}, {220, 110}})
+                require(distance(stitch::project_point(fitted, p),
+                                 stitch::project_point(model, p)) < 1e-8,
+                        "teammate four-point solver held-out prediction");
+        }
+        // The normalized h33=1 gauge cannot represent this valid point mapping.
+        const stitch::Matrix3 zero_h33{1, 0, 1, 0, 1, 0, 1, 0, 0};
+        std::vector<stitch::Point2> symmetric{{-2, -1}, {2, -1}, {2, 1}, {-2, 1}}, mapped;
+        for (auto p : symmetric)
+            mapped.push_back(stitch::project_point(zero_h33, p));
+        const auto fallback = stitch::fit_homography(symmetric, mapped);
+        require(distance(stitch::project_point(fallback, {1, .3}),
+                         stitch::project_point(zero_h33, {1, .3})) < 1e-8,
+                "homogeneous fallback for zero h33");
         // A large origin offset checks that normalization conditions the fit.
         source = {{1000000, 2000000}, {1001000, 2000000}, {1001000, 2000700}, {1000000, 2000700}};
         target.clear();
