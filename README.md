@@ -37,6 +37,28 @@ when building elsewhere. Omit `STITCH_CUDA` for CPU-only builds. Windows CPU bui
 also work with CMake/MinGW or a C++20 MSVC toolchain. The CUDA development path is
 WSL. From PowerShell in this checkout, prefix Linux commands with `wsl`.
 
+## One-command sample demos
+
+From WSL/Bash in this checkout:
+
+```sh
+make boat
+make ut
+```
+
+Each command runs only the full stitching demo and opens its final image.
+Outputs are `out/demo-boat/stitched.png` / `out/demo-ut/stitched.png`, with a
+`stitch.json` timing/registration report alongside each. Boat uses all three
+original JPEGs. UT uses 0298 (anchor), 0297, 0299, 0300, 0302 and 0305 from the
+existing upright preview inputs. Repeated runs overwrite generated outputs.
+
+Defaults: CUDA, twelve CPU workers and six blend levels. `BACKEND=cpu`,
+`THREADS=12`, `STITCH_LEVELS=6` and `FEATURES=1800` can be overridden. Existing
+builds/data are required. These commands do not run Gaussian-only or warp-only
+demos; use `make gaussian_test` and `make warp_test SAMPLE=ut` / `SAMPLE=boat`
+for those. Speedup tests remain separate (`make compare`). From PowerShell,
+use `wsl make boat` / `wsl make ut`.
+
 ## Three comparison modes
 
 Use the same executable, images, feature settings and pyramid depth for all modes:
