@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--levels", type=int, default=6)
+    parser.add_argument("--features", type=int, default=1200)
     parser.add_argument("--cpu-only", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("results/pipeline"))
     args = parser.parse_args()
@@ -26,6 +27,8 @@ def main():
         parser.error("Use 2 to 32 images and 2 to 256 CPU threads")
     if not 1 <= args.runs <= 1000 or not 1 <= args.levels <= 32:
         parser.error("Use 1 to 1000 runs and 1 to 32 levels")
+    if not 16 <= args.features <= 5000:
+        parser.error("Use 16 to 5000 features")
     executable = str(args.executable.resolve(strict=True))
     images = [path.resolve(strict=True) for path in args.images]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -55,7 +58,7 @@ def main():
                 report = output / f"{label}-{run}.json"
                 command = [executable, "stitch", str(output / f"{label}.png"),
                     *map(str, images), "--backend", backend, "--threads", str(threads),
-                    "--levels", str(args.levels), "--report", str(report)]
+                    "--levels", str(args.levels), "--features", str(args.features), "--report", str(report)]
                 start = time.perf_counter()
                 result = subprocess.run(command, capture_output=True, text=True, timeout=600)
                 wall_ms = (time.perf_counter() - start) * 1000

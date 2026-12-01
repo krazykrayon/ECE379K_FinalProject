@@ -63,7 +63,7 @@ make compare BACKEND=cpu
 `make compare` saves a timestamped `results/pipeline/` folder containing one PNG
 per mode, every run's phase report, a median summary CSV, input/source hashes,
 build/machine information and exact commands. `RUNS=7`, `THREADS=8`, `LEVELS=6`
-and `IMAGES="data/boat1.jpg data/boat2.jpg"` may be overridden. Each CLI call
+`FEATURES=1800` and `IMAGES="data/boat1.jpg data/boat2.jpg"` may be overridden. Each CLI call
 decodes/encodes its images; process time includes this, while pipeline time does
 not. The blend benchmark does not measure registration or warping.
 
