@@ -1,0 +1,16 @@
+{
+  "kind": "warp_only", "blending": false,
+  "backend": "cuda",
+  "width": 2483, "height": 3420, "origin_x": -610, "origin_y": -846,
+  "max_side": 1600, "overlay": "last_covered_image_wins",
+  "cpu_reference_checked": true,
+  "max_image_error": 1.19209289551e-07, "max_relative_weight_error": 0, "coverage_mismatches": 0,
+  "images": [
+    {"index": 0, "source": "data/tower/preview/IMG_0298.png", "original_width": 1200, "original_height": 1600, "width": 1200, "height": 1600, "to_anchor": [1,0,0,0,1,0,0,0,1]},
+    {"index": 1, "source": "data/tower/preview/IMG_0297.png", "original_width": 1200, "original_height": 1600, "width": 1200, "height": 1600, "to_anchor": [1.71843296717,-0.0500131857779,-609.315004808,0.403731631857,1.68266573368,-845.210762366,0.000400274837657,0.00025815658603,1]},
+    {"index": 2, "source": "data/tower/preview/IMG_0299.png", "original_width": 1200, "original_height": 1600, "width": 1200, "height": 1600, "to_anchor": [0.785085170059,0.184627002733,251.400681872,-0.273565407066,1.05283085931,-86.9297784479,-0.000249100686489,0.000107381030894,1]},
+    {"index": 3, "source": "data/tower/preview/IMG_0300.png", "original_width": 1200, "original_height": 1600, "width": 1200, "height": 1600, "to_anchor": [0.708300442332,-0.128606435686,294.207411751,-0.157378312526,0.582701925968,546.336626348,-0.000123470493582,-0.000219395271938,1]},
+    {"index": 4, "source": "data/tower/preview/IMG_0302.png", "original_width": 1200, "original_height": 1600, "width": 1200, "height": 1600, "to_anchor": [0.799937667593,0.105952056959,92.4968532238,0.107334756746,0.857287729253,-132.545268069,8.29470660833e-05,0.000150792086426,1]},
+    {"index": 5, "source": "data/tower/preview/IMG_0305.png", "original_width": 1200, "original_height": 1600, "width": 1200, "height": 1600, "to_anchor": [0.853919302738,0.211113629988,121.417915041,0.168678033922,0.916416438988,-176.543671477,0.000122669137365,0.000198123419654,1]}
+  ]
+}

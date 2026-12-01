@@ -1,0 +1,27 @@
+{
+  "revision": "8621c82e10c2d00aaadd94cf2f5c050950c92370",
+  "executable_sha256": "38a7fde6bf03c23704d4be7abff34499c5f46647fab728cf9be757f76429e9a8",
+  "samples": {
+    "ut": {
+      "report": "ut.json",
+      "sources": {
+        "data/tower/preview/IMG_0298.png": "8e5b9595bc751da431454901ed59b3913a3f796d039d5c87eea5b887797e4740",
+        "data/tower/preview/IMG_0297.png": "870bdcb727bbe0a96ffe8e271654b26fe4b74eea078ccf3d1d32319ad4350c47",
+        "data/tower/preview/IMG_0299.png": "7f9c43514b3bfae8fbaa5662a9d5b281a6890dd2d9292f2a0737f8551c561f4f",
+        "data/tower/preview/IMG_0300.png": "4b7cc2631178e46489267863631cd395a43ee85dcc8e9387e2f75793c09c910b",
+        "data/tower/preview/IMG_0302.png": "8a09dff4715627511e6efa745c73ac5dc319c6cac30698bbc336751fecbdb3a9",
+        "data/tower/preview/IMG_0305.png": "04d402c23ded1ae63099734dd47c5f45b50187dc6f9f2e1a4d20f58e563b02c1"
+      },
+      "overview_sha256": "9c45caa167aa74ccbaf2c8ebfb7880190e8b23e6fa34fb68d2ddb13d8d8859e3"
+    },
+    "boat": {
+      "report": "boat.json",
+      "sources": {
+        "data/boat1.jpg": "c084dab5e87d0c7a018fc6ab75e847621f0809b20a968c42bfb5d58b81303f2e",
+        "data/boat2.jpg": "3bb4e222a5879d2555c3f1109e6b77284b418f378db02e6e86cc414f46fb33ad",
+        "data/boat3.jpg": "dd3c5c15bff43782039aeeff19361251ab9d60b3fb6d1195df6b7dc357e33e65"
+      },
+      "overview_sha256": "23d381d2ddfe7b1ecdb5872b12b68f404fa6caaa30641aa115a08395a83316cd"
+    }
+  }
+}

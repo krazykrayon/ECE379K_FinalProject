@@ -1,0 +1,13 @@
+{
+  "kind": "warp_only", "blending": false,
+  "backend": "cuda",
+  "width": 3463, "height": 1707, "origin_x": 0, "origin_y": -303,
+  "max_side": 1600, "overlay": "last_covered_image_wins",
+  "cpu_reference_checked": true,
+  "max_image_error": 1.19209289551e-07, "max_relative_weight_error": 0, "coverage_mismatches": 0,
+  "images": [
+    {"index": 0, "source": "data/boat1.jpg", "original_width": 3888, "original_height": 2592, "width": 1600, "height": 1067, "to_anchor": [1,0,0,0,1,0,0,0,1]},
+    {"index": 1, "source": "data/boat2.jpg", "original_width": 3888, "original_height": 2592, "width": 1600, "height": 1067, "to_anchor": [0.810588083657,0.00423902774347,501.004467175,-0.0622784561072,0.943104320697,23.2209819231,-0.0001235013807,9.93392307595e-06,1]},
+    {"index": 2, "source": "data/boat3.jpg", "original_width": 3888, "original_height": 2592, "width": 1600, "height": 1067, "to_anchor": [0.581516806257,-0.0125848818784,1072.45670606,-0.147963625356,0.921604785232,59.8092620188,-0.000260288567609,-8.66525992473e-06,1]}
+  ]
+}

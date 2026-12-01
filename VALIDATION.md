@@ -176,3 +176,9 @@ baselines, before/after measurements and correctness/sanitizer records.
 records per-run aggregate medians and the completed focused 1/8/12/16/22-worker
 sweep on the current GPU-layout-optimized code, including complete operation
 timings and raw samples.
+
+## Warp-only visual demo
+
+[validation/warp-demo/README.md](validation/warp-demo/README.md) records the UT
+and boat warp-only runs, CPU/GPU sample/coverage checks, source hashes and
+CPU/CUDA CLI regression results. No blending is performed by this demo.
