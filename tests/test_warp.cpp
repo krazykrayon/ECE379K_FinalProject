@@ -122,6 +122,22 @@ int main() {
                 "nearest fill did not use closest support");
         for (float value : fill.pixels)
             require(value == 0.2f || value == 0.8f, "nearest fill left holes");
+        // Exercise genuinely parallel boundary scans and preserve all BFS ties.
+        stitch::Image irregular(641, 513, 3), irregular_support(641, 513, 1);
+        for (int y = 0; y < irregular.height; ++y)
+            for (int x = 0; x < irregular.width; ++x) {
+                const bool valid = (x / 57 + y / 41) % 5 != 0;
+                irregular_support(x, y) = valid ? 1.0f : 0.0f;
+                for (int c = 0; c < 3; ++c)
+                    irregular(x, y, c) = valid ? float((x * 19 + y * 7 + c) % 997) / 997 : -1;
+            }
+        auto filled_serial = irregular, filled_parallel = irregular;
+        stitch::extend_into_uncovered(filled_serial, irregular_support, 1);
+        stitch::extend_into_uncovered(filled_parallel, irregular_support, 8);
+        require(filled_serial.pixels == filled_parallel.pixels,
+                "parallel boundary construction changed support-fill ties");
+        irregular_support.pixels.back() = 0.3f;
+        rejects([&] { stitch::extend_into_uncovered(irregular, irregular_support, 8); });
         rejects([&] { stitch::canvas_bounds({image}, {identity}, 1); });
         rejects([&] { stitch::canvas_bounds({image}, {}); });
         rejects([&] { stitch::canvas_bounds({image}, {stitch::Matrix3{}}); });

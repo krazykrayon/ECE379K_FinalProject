@@ -44,7 +44,8 @@ struct WarpTimings {
 };
 
 WarpedLayer warp_layer_cuda(const Image &source, const Matrix3 &image_to_anchor,
-                            const CanvasBounds &canvas, WarpTimings *timings = nullptr);
+                            const CanvasBounds &canvas, WarpTimings *timings = nullptr,
+                            int host_threads = 1);
 
 WarpedLayer warp_layer(const Image &source, const Matrix3 &image_to_anchor,
                        const CanvasBounds &canvas, int threads = 1);

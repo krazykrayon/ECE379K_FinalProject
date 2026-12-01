@@ -1,3 +1,4 @@
+#include "stitch/detail/validation.hpp"
 #include "stitch/parallel.hpp"
 #include "stitch/pyramid.hpp"
 
@@ -223,6 +224,14 @@ void validate_blend_inputs(const Image &a, const Image &b, const Image &mask, in
 }
 
 } // namespace
+
+namespace detail {
+void validate_blend_images(const Image &a, const Image &b, const Image &mask, int levels,
+                           int threads) {
+    validate_options(levels, threads);
+    validate_blend_inputs(a, b, mask, threads);
+}
+} // namespace detail
 
 Image reduce_gaussian_cpu(const Image &input, int threads) {
     validate_image(input, threads);

@@ -202,7 +202,7 @@ WarpedLayer warp_selected(const Image &image, const Matrix3 &transform, const Ca
     if (options.backend == Backend::cpu)
         return warp_layer(image, transform, bounds, options.threads);
     WarpTimings current;
-    auto result = warp_layer_cuda(image, transform, bounds, &current);
+    auto result = warp_layer_cuda(image, transform, bounds, &current, options.threads);
     total.total_ms += current.total_ms;
     total.upload_ms += current.upload_ms;
     total.kernel_ms += current.kernel_ms;
@@ -239,8 +239,8 @@ Image warp_and_blend(const std::vector<Image> &images, const Registration &regis
 
         BlendTimings current;
         if (options.backend == Backend::cuda)
-            composite.image =
-                blend_cuda(composite.image, layer.image, mask, options.levels, &current);
+            composite.image = blend_cuda(composite.image, layer.image, mask, options.levels,
+                                         &current, options.threads);
         else
             composite.image = blend_cpu(composite.image, layer.image, mask, options.levels,
                                         options.threads, &current);
@@ -250,11 +250,15 @@ Image warp_and_blend(const std::vector<Image> &images, const Registration &regis
         extend_into_uncovered(composite.image, composite.coverage, options.threads);
         cpu.masks_ms += milliseconds(start);
     }
-    for (std::size_t pixel = 0; pixel < composite.coverage.pixels.size(); ++pixel) {
-        if (composite.coverage.pixels[pixel] == 0)
-            for (int channel = 0; channel < 3; ++channel)
-                composite.image.pixels[pixel * 3 + channel] = 0;
-    }
+    parallel_ranges(
+        composite.coverage.pixels.size(), options.threads,
+        [&](std::size_t first, std::size_t last) {
+            for (auto pixel = first; pixel < last; ++pixel)
+                if (composite.coverage.pixels[pixel] == 0)
+                    for (int channel = 0; channel < 3; ++channel)
+                        composite.image.pixels[pixel * 3 + channel] = 0;
+        },
+        image_grain);
     return std::move(composite.image);
 }
 } // namespace

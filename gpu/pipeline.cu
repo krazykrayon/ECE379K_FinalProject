@@ -1,4 +1,5 @@
 #include "internal.cuh"
+#include "stitch/detail/validation.hpp"
 
 namespace stitch {
 namespace {
@@ -45,22 +46,6 @@ void download(const gpu::DeviceLevel &device, std::vector<float> &host, cudaStre
 
 std::size_t scratch_samples(const Image &image) {
     return gpu::checked_samples(image.width / 2 + image.width % 2, image.height, image.channels);
-}
-
-void validate_blend(const Image &a, const Image &b, const Image &mask, int levels) {
-    gpu::validate_image(a);
-    gpu::validate_image(b);
-    gpu::validate_image(mask);
-    if (levels < 1)
-        throw std::invalid_argument("Pyramid level count must be positive");
-    if (a.width != b.width || a.height != b.height || a.channels != b.channels ||
-        mask.width != a.width || mask.height != a.height || mask.channels != 1) {
-        throw std::invalid_argument("Blend requires matching images and a one-channel mask");
-    }
-    for (float value : mask.pixels) {
-        if (value < 0 || value > 1)
-            throw std::invalid_argument("Mask values must lie in [0,1]");
-    }
 }
 
 } // namespace
@@ -111,85 +96,80 @@ Pyramid decompose_cuda(const Image &input, int levels) {
 }
 
 Image blend_cuda(const Image &a, const Image &b, const Image &mask, int levels,
-                 BlendTimings *timings) {
+                 BlendTimings *timings, int host_threads) {
     const auto total_start = Clock::now();
     if (timings)
         *timings = {};
-    validate_blend(a, b, mask, levels);
+    detail::validate_blend_images(a, b, mask, levels, host_threads);
     BlendTimings measured;
-    Image result;
-
+    auto allocation_start = Clock::now();
+    Image result(a.width, a.height, a.channels);
     {
-        auto phase_start = Clock::now();
-        const auto host_a = pack_planar(a);
-        const auto host_b = pack_planar(b);
-        const auto host_mask = pack_planar(mask);
-        std::vector<float> host_output(a.pixels.size());
-        measured.pack_ms = elapsed_ms(phase_start);
+        gpu::Stream stream;
+        gpu::Event start, uploaded, gaussian_done, laplacian_done, mixed, reconstructed, downloaded;
+        gpu::DevicePyramid gaussian_a(a.width, a.height, a.channels, levels);
+        gpu::DevicePyramid gaussian_b(b.width, b.height, b.channels, levels);
+        gpu::DevicePyramid gaussian_mask(mask.width, mask.height, 1, levels);
+        gpu::DevicePyramid laplacian_a(a.width, a.height, a.channels, levels);
+        gpu::DevicePyramid laplacian_b(b.width, b.height, b.channels, levels);
+        gpu::DevicePyramid blended(a.width, a.height, a.channels, levels);
+        gpu::DeviceBuffer scratch(scratch_samples(a));
+        // One staging allocation serves both uploads and the final download.
+        // Stream ordering prevents reuse until the previous conversion finishes.
+        gpu::DeviceBuffer staging(a.pixels.size());
+        measured.allocation_ms = elapsed_ms(allocation_start);
+        gpu::CompletionGuard completion{stream.value};
 
-        // Stream, events and allocations are owned by this call. Destruction occurs
-        // before total_ms is recorded, so allocation release is included in wall time.
-        {
-            phase_start = Clock::now();
-            gpu::Stream stream;
-            gpu::Event start, uploaded, gaussian_done, laplacian_done, mixed, reconstructed,
-                downloaded;
-            gpu::DevicePyramid gaussian_a(a.width, a.height, a.channels, levels);
-            gpu::DevicePyramid gaussian_b(b.width, b.height, b.channels, levels);
-            gpu::DevicePyramid gaussian_mask(mask.width, mask.height, 1, levels);
-            gpu::DevicePyramid laplacian_a(a.width, a.height, a.channels, levels);
-            gpu::DevicePyramid laplacian_b(b.width, b.height, b.channels, levels);
-            gpu::DevicePyramid blended(a.width, a.height, a.channels, levels);
-            gpu::DeviceBuffer scratch(scratch_samples(a));
-            measured.allocation_ms = elapsed_ms(phase_start);
-            gpu::CompletionGuard completion{stream.value};
-
-            // 1. Upload the aligned images and mask once.
-            start.record(stream.value);
-            upload(host_a, gaussian_a.levels.front(), stream.value);
-            upload(host_b, gaussian_b.levels.front(), stream.value);
-            upload(host_mask, gaussian_mask.levels.front(), stream.value);
-            uploaded.record(stream.value);
-
-            // 2. Build Gaussian pyramids for both images and the blend mask.
-            gpu::build_gaussian(gaussian_a, scratch, stream.value);
-            gpu::build_gaussian(gaussian_b, scratch, stream.value);
-            gpu::build_gaussian(gaussian_mask, scratch, stream.value);
-            gaussian_done.record(stream.value);
-
-            // 3. Extract signed Laplacian detail using the teammate's expansion rule.
-            gpu::build_laplacian(gaussian_a, laplacian_a, stream.value);
-            gpu::build_laplacian(gaussian_b, laplacian_b, stream.value);
-            laplacian_done.record(stream.value);
-
-            // 4. Mix each pair of detail bands using its Gaussian mask level.
-            gpu::mix_bands(laplacian_a, laplacian_b, gaussian_mask, blended, stream.value);
-            mixed.record(stream.value);
-
-            // 5. Reuse A's Gaussian allocation after extracting its details.
-            gpu::reconstruct(blended, gaussian_a, stream.value);
-            reconstructed.record(stream.value);
-
-            // 6. Download only the reconstructed full-resolution result.
-            download(gaussian_a.levels.front(), host_output, stream.value);
-            downloaded.record(stream.value);
-            phase_start = Clock::now();
-            gpu::check(cudaStreamSynchronize(stream.value), "finish multiband blending");
-            measured.wait_ms = elapsed_ms(phase_start);
-            completion.pending = false;
-
-            measured.upload_ms = gpu::milliseconds(start, uploaded);
-            measured.gaussian_ms = gpu::milliseconds(uploaded, gaussian_done);
-            measured.laplacian_ms = gpu::milliseconds(gaussian_done, laplacian_done);
-            measured.mix_ms = gpu::milliseconds(laplacian_done, mixed);
-            measured.reconstruct_ms = gpu::milliseconds(mixed, reconstructed);
-            measured.download_ms = gpu::milliseconds(reconstructed, downloaded);
+        // 1. Upload native host layout; convert channels on the device.
+        start.record(stream.value);
+        for (const auto &pair : {std::pair{&a, &gaussian_a}, std::pair{&b, &gaussian_b}}) {
+            gpu::check(cudaMemcpyAsync(staging.data, pair.first->pixels.data(),
+                                       pair.first->pixels.size() * sizeof(float),
+                                       cudaMemcpyHostToDevice, stream.value),
+                       "upload interleaved image");
+            gpu::pack_interleaved(staging.data, pair.second->levels.front(), stream.value);
         }
+        gpu::check(cudaMemcpyAsync(gaussian_mask.levels.front().pixels, mask.pixels.data(),
+                                   mask.pixels.size() * sizeof(float), cudaMemcpyHostToDevice,
+                                   stream.value),
+                   "upload blend mask");
+        uploaded.record(stream.value);
 
-        phase_start = Clock::now();
-        result = unpack_planar(host_output, a.width, a.height, a.channels);
-        measured.pack_ms += elapsed_ms(phase_start);
-    } // Release temporary host packs before the total wall timestamp.
+        // 2. Gaussian pyramids for A, B and mask.
+        gpu::build_gaussian(gaussian_a, scratch, stream.value);
+        gpu::build_gaussian(gaussian_b, scratch, stream.value);
+        gpu::build_gaussian(gaussian_mask, scratch, stream.value);
+        gaussian_done.record(stream.value);
+        // 3. Signed Laplacian bands.
+        gpu::build_laplacian(gaussian_a, laplacian_a, stream.value);
+        gpu::build_laplacian(gaussian_b, laplacian_b, stream.value);
+        laplacian_done.record(stream.value);
+        // 4. Weight corresponding bands.
+        gpu::mix_bands(laplacian_a, laplacian_b, gaussian_mask, blended, stream.value);
+        mixed.record(stream.value);
+        // 5. Reconstruct, reusing A's Gaussian storage.
+        gpu::reconstruct(blended, gaussian_a, stream.value);
+        reconstructed.record(stream.value);
+        // 6. Restore native host layout on the device, then download directly.
+        gpu::unpack_interleaved(gaussian_a.levels.front(), staging.data, stream.value);
+        gpu::check(cudaMemcpyAsync(result.pixels.data(), staging.data,
+                                   result.pixels.size() * sizeof(float), cudaMemcpyDeviceToHost,
+                                   stream.value),
+                   "download interleaved blend");
+        downloaded.record(stream.value);
+        const auto wait_start = Clock::now();
+        gpu::check(cudaStreamSynchronize(stream.value), "finish multiband blending");
+        measured.wait_ms = elapsed_ms(wait_start);
+        completion.pending = false;
+        // Upload/download event intervals include the corresponding device layout
+        // conversion. pack_ms is zero: the hot path performs no host channel packing.
+        measured.upload_ms = gpu::milliseconds(start, uploaded);
+        measured.gaussian_ms = gpu::milliseconds(uploaded, gaussian_done);
+        measured.laplacian_ms = gpu::milliseconds(gaussian_done, laplacian_done);
+        measured.mix_ms = gpu::milliseconds(laplacian_done, mixed);
+        measured.reconstruct_ms = gpu::milliseconds(mixed, reconstructed);
+        measured.download_ms = gpu::milliseconds(reconstructed, downloaded);
+    }
     measured.total_ms = elapsed_ms(total_start);
     if (timings)
         *timings = measured;

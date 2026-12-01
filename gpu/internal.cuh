@@ -209,6 +209,9 @@ __device__ inline float expanded_sample(const DeviceLevel &coarse, int x, int y,
     return sum;
 }
 
+void pack_interleaved(const float *source, DeviceLevel planar, cudaStream_t stream);
+void unpack_interleaved(DeviceLevel planar, float *target, cudaStream_t stream);
+
 void build_gaussian(DevicePyramid &pyramid, DeviceBuffer &scratch, cudaStream_t stream);
 void build_laplacian(const DevicePyramid &gaussian, DevicePyramid &laplacian, cudaStream_t stream);
 void mix_bands(const DevicePyramid &a, const DevicePyramid &b, const DevicePyramid &mask,

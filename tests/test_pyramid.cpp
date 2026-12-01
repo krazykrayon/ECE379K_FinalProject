@@ -163,6 +163,11 @@ void test_cuda_parity() {
     rejects([] { (void)stitch::decompose_cuda(stitch::Image{}, 3); });
     const stitch::Image a(7, 5, 3), mask(7, 5, 1, 1.1f);
     rejects([&] { (void)stitch::blend_cuda(a, a, mask, 3); });
+    const stitch::Image valid_mask(7, 5, 1, 0.5f);
+    rejects([&] { (void)stitch::blend_cuda(a, a, valid_mask, 3, nullptr, 0); });
+    rejects([&] { (void)stitch::blend_cuda(a, a, valid_mask, 3, nullptr, 257); });
+    compare(stitch::blend_cuda(a, a, valid_mask, 3, nullptr, 8), a, 2e-5f,
+            "threaded CUDA host validation changed output");
     std::cout << "CUDA Gaussian, Laplacian and blend parity passed\n";
 }
 #endif

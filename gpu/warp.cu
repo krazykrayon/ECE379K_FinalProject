@@ -53,11 +53,11 @@ __global__ void inverse_warp(const float *source, int width, int height, int cha
 } // namespace
 
 WarpedLayer warp_layer_cuda(const Image &source, const Matrix3 &transform,
-                            const CanvasBounds &canvas, WarpTimings *timings) {
+                            const CanvasBounds &canvas, WarpTimings *timings, int host_threads) {
     const auto start = std::chrono::steady_clock::now();
     if (timings)
         *timings = {};
-    const auto matrix = prepare_inverse_warp(source, transform, canvas);
+    const auto matrix = prepare_inverse_warp(source, transform, canvas, host_threads);
     InverseMap inverse{};
     std::copy(matrix.begin(), matrix.end(), inverse.h);
     WarpedLayer result{Image(canvas.width, canvas.height, source.channels),

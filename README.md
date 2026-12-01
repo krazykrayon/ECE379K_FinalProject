@@ -90,6 +90,7 @@ and CUDA backend share the same pyramid equations, dimensions and borders.
 | `src/cpu_blend.cpp` | Serial/multithreaded numerical reference for all blend stages |
 | `gpu/pipeline.cu` | Upload, Gaussian, Laplacian, band mix, reconstruct, download |
 | `gpu/warp.cu` | Inverse homography, bilinear samples, coverage and edge weights |
+| `gpu/layout.cu` | Interleaved/planar channel conversion on the GPU |
 | `gpu/gaussian.cu` | Horizontal and vertical five-tap reduction kernels |
 | `gpu/laplacian.cu` | Tyler's Laplacian equation with Gaussian expansion |
 | `gpu/blend.cu` | Per-level weighting and coarse-to-fine reconstruction kernels |
@@ -115,7 +116,9 @@ from the final image.
 
 The CUDA path first uploads each original image and runs `gpu/warp.cu`. Warped
 images, coverage and weights return to the host for mask preparation and support
-extension, then the blender uploads its inputs. This is a tested staged GPU
+extension, then the blender uploads native interleaved inputs and converts channels on the
+device. Its reconstructed result is converted back on-device and downloaded
+directly into the output Image. This is a tested staged GPU
 pipeline; keeping those intermediates on the device is a remaining optimization.
 Feature detection, matching, RANSAC, canvas calculation, masks and support fill
 remain on the CPU. GPU work includes inverse warping and all pyramid blend stages.
@@ -142,7 +145,9 @@ reference tests compare selected matches and distance tolerance. Feature outputs
 and matching remain deterministic across worker counts. Grayscale/extrema are
 fused; integral prefixes retain top-to-bottom order within independent column
 stripes. Finite-value checks, blend masks and support scans use the same pool.
-The Manhattan support-fill BFS itself remains serial to preserve its tie behavior.
+Support boundary scans and final coverage clearing are parallel. Boundary rows
+are concatenated in row-major order; the Manhattan BFS itself remains serial
+to preserve its exact tie behavior.
 
 `-DSTITCH_NATIVE=ON` optionally enables CPU tuning for the build machine
 (`-march=native` with GCC/Clang, AVX2 with MSVC). The default is OFF for portability.
@@ -197,8 +202,9 @@ warmup and identical deterministic synthetic inputs. CSV reports median wall tim
 maximum observed error, and per-stage medians. JSON saves source hashes, Git
 state, CMake flags, hardware/compiler versions and exact commands. Validation,
 packing, allocation and transfers are included in blend wall time. Scene
-generation, file I/O and reference comparison are excluded. The CUDA CSV thread
-count is 1 for its serial host pack/launch work. GPU event times and host wait
+generation, file I/O and reference comparison are excluded. The standalone blend benchmark CUDA CSV thread count is 1 for its host
+validation/launch work. The full panorama passes its configured worker count to
+CUDA host validation. GPU event times and host wait
 measure overlapping intervals and must not be summed together.
 
 For a full-pipeline measurement use `stitch --report result.json`. Its pipeline
@@ -273,3 +279,15 @@ was stopped early for teammate optimization review; sample counts are explicit.
 The persistent pool, pruned matcher and parallel reductions are documented with
 [before/after measurements](validation/cpu-optimization/README.md), raw phase
 records and sanitizer logs. The original TACC measurements are separate evidence.
+
+## CUDA layout and timing scope
+
+The blend hot path performs channel conversion in `gpu/layout.cu`, using one
+reusable device staging allocation within each call. It does no CPU planar
+packing/unpacking; `pack_ms` is zero. Standalone pyramid export still uses its
+original host conversion path. Upload/download event intervals include their
+corresponding device channel conversions. `allocation_ms` includes the output
+Image allocation and temporary device resources; pipeline/blend totals include
+validation, transfers and release. Layout conversion copies float values without
+arithmetic. The public optional `host_threads` parameter controls CUDA host
+validation only, not GPU block size.

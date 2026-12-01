@@ -16,14 +16,14 @@ struct Pyramid {
 
 struct BlendTimings {
     double total_ms = 0;
-    double pack_ms = 0;
-    double allocation_ms = 0;
-    double upload_ms = 0;
+    double pack_ms = 0; // Host channel conversion; zero in the CUDA blend hot path.
+    double allocation_ms = 0; // CUDA blend: host output plus device/stream resources.
+    double upload_ms = 0; // CUDA blend includes device channel packing.
     double gaussian_ms = 0;
     double laplacian_ms = 0;
     double mix_ms = 0;
     double reconstruct_ms = 0;
-    double download_ms = 0;
+    double download_ms = 0; // CUDA blend includes device channel unpacking.
     // Host wait overlaps queued device work. Do not add it to device event times.
     double wait_ms = 0;
 };
@@ -37,6 +37,6 @@ Image blend_cpu(const Image &a, const Image &b, const Image &mask, int levels, i
 bool cuda_available() noexcept;
 Pyramid decompose_cuda(const Image &input, int levels);
 Image blend_cuda(const Image &a, const Image &b, const Image &mask, int levels,
-                 BlendTimings *timings = nullptr);
+                 BlendTimings *timings = nullptr, int host_threads = 1);
 
 } // namespace stitch

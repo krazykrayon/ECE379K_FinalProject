@@ -1,0 +1,4 @@
+========= COMPUTE-SANITIZER
+CUDA Gaussian, Laplacian and blend parity passed
+Pyramid tests passed
+========= ERROR SUMMARY: 0 errors
