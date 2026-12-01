@@ -42,6 +42,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifdef __linux__
+#include <malloc.h>
+#endif
 
 namespace {
 
@@ -119,6 +122,13 @@ struct BlendScalingRow {
 
 int main(int argc, char** argv) {
     try {
+#ifdef __linux__
+        // Prevent glibc from calling mmap()/munmap() on every >128KB temporary Image,
+        // which otherwise causes thousands of single-threaded kernel page faults and
+        // 128-core TLB shootdowns per iteration on Lonestar6.
+        mallopt(M_MMAP_THRESHOLD, 256 * 1024 * 1024);
+        mallopt(M_TRIM_THRESHOLD, -1);
+#endif
         std::filesystem::path boat_dir = "data/external/opencv-boat";
         std::filesystem::path out_dir = "out/cpu_features";
         int iterations = 5;

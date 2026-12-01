@@ -1,11 +1,11 @@
 #include "stitch/warp.hpp"
+#include "stitch/thread_pool.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
-#include <thread>
 #include <vector>
 
 namespace stitch {
@@ -50,18 +50,9 @@ Matrix3 validate_transform(const Matrix3& matrix, int width, int height) {
 template<class Function>
 void parallel_rows(int rows, int width, int channels, int threads, const Function& function) {
     if (threads < 1) throw std::invalid_argument("warp threads must be positive");
-    const auto count = static_cast<std::size_t>(rows) * width * channels;
-    const auto useful = std::max<std::size_t>(1, count/32768);
-    const int workers = static_cast<int>(std::min<std::size_t>(std::min(rows, threads), useful));
-    if (workers == 1) { function(0, rows); return; }
-    std::vector<std::jthread> pool;
-    pool.reserve(workers-1);
-    for (int worker=1; worker<workers; ++worker) {
-        const int begin = static_cast<int>(static_cast<long long>(rows)*worker/workers);
-        const int end = static_cast<int>(static_cast<long long>(rows)*(worker+1)/workers);
-        pool.emplace_back([&,begin,end] { function(begin,end); });
-    }
-    function(0,rows/workers);
+    const std::size_t row_samples = static_cast<std::size_t>(width) * channels;
+    const int min_rows = std::max(1, static_cast<int>(65536 / std::max<std::size_t>(1, row_samples)));
+    parallel_for_range(rows, threads, min_rows, function);
 }
 
 } // namespace

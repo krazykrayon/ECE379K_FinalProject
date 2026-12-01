@@ -18,6 +18,9 @@ mkdir -p "$build"
 cxx="${CXX:-g++}"
 nvcc="${NVCC:-nvcc}"
 common=(-std=c++20 -O3 -Wall -Wextra -Wpedantic -pthread -Iinclude)
+if [[ "${STITCH_MARCH_NATIVE:-1}" == "1" ]]; then
+    common+=(-march=native)
+fi
 objects=()
 for name in blend_cpu alignment io features homography warp panorama; do
     "$cxx" "${common[@]}" -c "src/$name.cpp" -o "$build/$name.o"

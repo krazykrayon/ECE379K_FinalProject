@@ -2,8 +2,10 @@
 #include "stitch/alignment.hpp"
 #include "stitch/blend.hpp"
 #include "stitch/features.hpp"
+#include "stitch/thread_pool.hpp"
 #include "stitch/warp.hpp"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <sstream>
@@ -43,19 +45,22 @@ std::vector<Feature> image_features(const Image& image, const PanoramaOptions& o
     Image small(w,h,3);
     // Area averaging prevents aliasing in the feature-only registration image.
     // Coordinates are pixel-center aligned and mapped back below.
-    for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
-        const int x0=static_cast<int>(std::floor(x*sx)), x1=std::min(image.width,static_cast<int>(std::ceil((x+1)*sx)));
-        const int y0=static_cast<int>(std::floor(y*sy)), y1=std::min(image.height,static_cast<int>(std::ceil((y+1)*sy)));
-        for(int c=0;c<3;++c) {
-            double sum=0, mass=0;
-            for(int yy=y0;yy<y1;++yy) for(int xx=x0;xx<x1;++xx) {
-                const double weight=(std::min((x+1)*sx,double(xx+1))-std::max(x*sx,double(xx))) *
-                                    (std::min((y+1)*sy,double(yy+1))-std::max(y*sy,double(yy)));
-                sum+=weight*image(xx,yy,c); mass+=weight;
+    const int ds_grain = std::max(1, 16384 / std::max(1, w));
+    parallel_for_range(h, options.threads, ds_grain, [&](int y_beg, int y_end) {
+        for (int y=y_beg;y<y_end;++y) for (int x=0;x<w;++x) {
+            const int x0=static_cast<int>(std::floor(x*sx)), x1=std::min(image.width,static_cast<int>(std::ceil((x+1)*sx)));
+            const int y0=static_cast<int>(std::floor(y*sy)), y1=std::min(image.height,static_cast<int>(std::ceil((y+1)*sy)));
+            for(int c=0;c<3;++c) {
+                double sum=0, mass=0;
+                for(int yy=y0;yy<y1;++yy) for(int xx=x0;xx<x1;++xx) {
+                    const double weight=(std::min((x+1)*sx,double(xx+1))-std::max(x*sx,double(xx))) *
+                                        (std::min((y+1)*sy,double(yy+1))-std::max(y*sy,double(yy)));
+                    sum+=weight*image(xx,yy,c); mass+=weight;
+                }
+                small(x,y,c)=static_cast<float>(sum/mass);
             }
-            small(x,y,c)=static_cast<float>(sum/mass);
         }
-    }
+    });
     auto features=detect_features(small, options.max_features, options.threads);
     for(auto& f:features) { f.x=(f.x+0.5)*sx-0.5; f.y=(f.y+0.5)*sy-0.5; f.scale*=std::sqrt(sx*sy); }
     return features;
@@ -82,17 +87,26 @@ PanoramaResult compose_registered(const std::vector<Image>& images, const std::v
         const auto index=order[step];
         auto layer=warp_layer(images[index],transforms[index],bounds,options.threads);
         Image mask(bounds.width,bounds.height,1);
-        std::size_t overlap=0;
-        for(std::size_t p=0;p<mask.pixels.size();++p) {
-            const bool a=coverage.pixels[p]>0, b=layer.coverage.pixels[p]>0;
-            if(a&&b) { ++overlap; mask.pixels[p]=weight.pixels[p]/(weight.pixels[p]+layer.weight.pixels[p]); }
-            else mask.pixels[p]=a?1.0f:0.0f;
-            if(a&&!b) for(int c=0;c<3;++c) layer.image.pixels[p*3+c]=composite.pixels[p*3+c];
-            if(b&&!a) for(int c=0;c<3;++c) composite.pixels[p*3+c]=layer.image.pixels[p*3+c];
-            coverage.pixels[p]=(a||b)?1.0f:0.0f;
-            weight.pixels[p]+=layer.weight.pixels[p];
-        }
-        if(overlap==0) throw std::runtime_error("Registered images have no common canvas support");
+        std::atomic<std::size_t> overlap{0};
+        const int merge_grain = std::max(1, 65536 / std::max(1, bounds.width));
+        parallel_for_range(bounds.height, options.threads, merge_grain, [&](int y0, int y1) {
+            std::size_t local_overlap = 0;
+            for(int y=y0;y<y1;++y) {
+                const std::size_t row_base = static_cast<std::size_t>(y) * bounds.width;
+                for(int x=0;x<bounds.width;++x) {
+                    const std::size_t p = row_base + x;
+                    const bool a=coverage.pixels[p]>0, b=layer.coverage.pixels[p]>0;
+                    if(a&&b) { ++local_overlap; mask.pixels[p]=weight.pixels[p]/(weight.pixels[p]+layer.weight.pixels[p]); }
+                    else mask.pixels[p]=a?1.0f:0.0f;
+                    if(a&&!b) for(int c=0;c<3;++c) layer.image.pixels[p*3+c]=composite.pixels[p*3+c];
+                    if(b&&!a) for(int c=0;c<3;++c) composite.pixels[p*3+c]=layer.image.pixels[p*3+c];
+                    coverage.pixels[p]=(a||b)?1.0f:0.0f;
+                    weight.pixels[p]+=layer.weight.pixels[p];
+                }
+            }
+            if(local_overlap) overlap.fetch_add(local_overlap, std::memory_order_relaxed);
+        });
+        if(overlap.load(std::memory_order_relaxed)==0) throw std::runtime_error("Registered images have no common canvas support");
         auto blended=blender(composite,layer.image,mask,options.levels,options.threads);
         if(blended.width!=bounds.width || blended.height!=bounds.height || blended.channels!=3 ||
            blended.pixels.size()!=static_cast<std::size_t>(bounds.width)*bounds.height*3)

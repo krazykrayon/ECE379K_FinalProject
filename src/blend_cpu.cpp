@@ -1,21 +1,33 @@
 #include "stitch/blend.hpp"
+#include "stitch/thread_pool.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <exception>
-#include <thread>
 #include <vector>
 
 namespace stitch {
 namespace {
 
-void validate(const Image& image) {
+void validate(const Image& image, int threads = 1) {
     if (image.width <= 0 || image.height <= 0 || image.channels <= 0 ||
         static_cast<std::size_t>(image.width) > image.pixels.max_size() / static_cast<std::size_t>(image.height) ||
         static_cast<std::size_t>(image.width) * image.height > image.pixels.max_size() / static_cast<std::size_t>(image.channels) ||
         image.pixels.size() != static_cast<std::size_t>(image.width) * image.height * image.channels)
         throw std::invalid_argument("Malformed or empty image");
-    if (!std::all_of(image.pixels.begin(), image.pixels.end(), [](float value) { return std::isfinite(value); }))
+    const std::size_t row_elems = static_cast<std::size_t>(image.width) * image.channels;
+    const int min_rows = std::max(1, static_cast<int>(65536 / std::max<std::size_t>(1, row_elems)));
+    std::atomic<bool> bad{false};
+    parallel_for_range(image.height, threads, min_rows, [&](int begin, int end) {
+        for (int y = begin; y < end; ++y) {
+            const float* row = image.pixels.data() + static_cast<std::size_t>(y) * row_elems;
+            for (std::size_t i = 0; i < row_elems; ++i) {
+                if (!std::isfinite(row[i])) { bad.store(true, std::memory_order_relaxed); return; }
+            }
+        }
+    });
+    if (bad.load(std::memory_order_relaxed))
         throw std::invalid_argument("Image contains non-finite samples");
 }
 
@@ -25,21 +37,10 @@ void validate_threads(int threads) {
 
 template<class Function>
 void parallel_rows(int rows, int threads, std::size_t samples_per_row, const Function& function) {
-    // Avoid thread creation at tiny pyramid levels. Keep at least 32K output
-    // samples per worker; row partitioning still leaves every pixel independent.
-    const auto samples = static_cast<std::size_t>(rows) * samples_per_row;
-    const auto useful_workers = std::max<std::size_t>(1, samples / 32768);
-    const int workers = static_cast<int>(std::min<std::size_t>(std::min(rows, threads), useful_workers));
-    if (workers == 1) { function(0, rows); return; }
-    // jthread makes partial thread-creation failure safe: started workers join.
-    std::vector<std::jthread> pool;
-    pool.reserve(static_cast<std::size_t>(workers - 1));
-    for (int worker = 1; worker < workers; ++worker) {
-        const int begin = static_cast<int>(static_cast<long long>(rows) * worker / workers);
-        const int end = static_cast<int>(static_cast<long long>(rows) * (worker + 1) / workers);
-        pool.emplace_back([&, begin, end] { function(begin, end); });
-    }
-    function(0, rows / workers);
+    // Reuse persistent worker pool and enforce >= 128K samples (512 KB = 1 EPYC L2 cache)
+    // per worker so coarse pyramid levels never wake excess threads across NUMA sockets.
+    const int min_rows = std::max(1, static_cast<int>(131072 / std::max<std::size_t>(1, samples_per_row)));
+    parallel_for_range(rows, threads, min_rows, function);
 }
 
 Image downsample(const Image& input, int threads) {
@@ -147,26 +148,37 @@ Image reconstruct(const Image& a, const Image& b, const Image& mask,
 } // namespace
 
 Image gaussian_downsample(const Image& input, int threads) {
-    validate(input);
     validate_threads(threads);
+    validate(input, threads);
     return downsample(input, threads);
 }
 
 Image upsample_bilinear(const Image& input, int width, int height, int threads) {
-    validate(input);
     validate_threads(threads);
+    validate(input, threads);
     if (width <= 0 || height <= 0)
         throw std::invalid_argument("Expansion dimensions must be positive");
     return expand(input, width, height, threads);
 }
 
 Image blend_pair(const Image& a, const Image& b, const Image& mask, int levels, int threads) {
-    validate(a); validate(b); validate(mask); validate_threads(threads);
+    validate_threads(threads);
+    validate(a, threads); validate(b, threads); validate(mask, threads);
     if (a.width != b.width || a.height != b.height || a.channels != b.channels ||
         mask.width != a.width || mask.height != a.height || mask.channels != 1)
         throw std::invalid_argument("Blend requires matching images and a matching single-channel mask");
     if (levels < 1) throw std::invalid_argument("levels must be positive");
-    if (!std::all_of(mask.pixels.begin(), mask.pixels.end(), [](float value) { return value >= 0 && value <= 1; }))
+    std::atomic<bool> bad_mask{false};
+    const int mask_grain = std::max(1, 65536 / std::max(1, mask.width));
+    parallel_for_range(mask.height, threads, mask_grain, [&](int begin, int end) {
+        for (int y = begin; y < end; ++y) {
+            const float* row = mask.pixels.data() + static_cast<std::size_t>(y) * mask.width;
+            for (int x = 0; x < mask.width; ++x) {
+                if (!(row[x] >= 0.0f && row[x] <= 1.0f)) { bad_mask.store(true, std::memory_order_relaxed); return; }
+            }
+        }
+    });
+    if (bad_mask.load(std::memory_order_relaxed))
         throw std::invalid_argument("Mask values must lie in [0,1]");
 
     // Borrow the finest level instead of duplicating caller-owned image buffers.
