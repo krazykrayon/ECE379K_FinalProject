@@ -267,3 +267,9 @@ remain to be established on the team's target environments.
 shuffled rounds. Override `IMAGES`, `LEVELS`, `FEATURES`, `RUNS` and
 `SWEEP_THREADS` as needed. The [partial tower sweep](validation/thread-sweep/README.md)
 was stopped early for teammate optimization review; sample counts are explicit.
+
+## CPU optimization evidence
+
+The persistent pool, pruned matcher and parallel reductions are documented with
+[before/after measurements](validation/cpu-optimization/README.md), raw phase
+records and sanitizer logs. The original TACC measurements are separate evidence.

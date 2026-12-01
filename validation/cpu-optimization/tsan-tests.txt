@@ -1,0 +1,236 @@
+Start testing: Nov 30 18:45 CST
+----------------------------------------------------------
+1/10 Testing: parallel
+1/10 Test: parallel
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_parallel"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"parallel" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+Persistent pool coverage, nesting, exceptions, recovery and concurrency passed
+<end of output>
+Test time =   0.05 sec
+----------------------------------------------------------
+Test Passed.
+"parallel" end time: Nov 30 18:45 CST
+"parallel" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/10 Testing: matching_reference
+2/10 Test: matching_reference
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_matching_reference"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"matching_reference" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+Pruned matcher agrees with exhaustive scalar reference and tie rules
+<end of output>
+Test time =   0.14 sec
+----------------------------------------------------------
+Test Passed.
+"matching_reference" end time: Nov 30 18:45 CST
+"matching_reference" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/10 Testing: features
+3/10 Test: features
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_features"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"features" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+Feature tests passed: 799/789 corners, 590 matches, 580 known-shift inliers; perspective 515/525 inliers
+<end of output>
+Test time =   2.65 sec
+----------------------------------------------------------
+Test Passed.
+"features" end time: Nov 30 18:45 CST
+"features" time elapsed: 00:00:02
+----------------------------------------------------------
+
+4/10 Testing: homography
+4/10 Test: homography
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_homography"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"homography" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+homography tests passed; noisy/outlier inliers=120 rmse=0.255677 iterations=52
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"homography" end time: Nov 30 18:45 CST
+"homography" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/10 Testing: warp
+5/10 Test: warp
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_warp"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"warp" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+projective warp tests passed
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"warp" end time: Nov 30 18:45 CST
+"warp" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/10 Testing: pyramid
+6/10 Test: pyramid
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_pyramid"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"pyramid" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+Pyramid tests passed
+<end of output>
+Test time =   1.13 sec
+----------------------------------------------------------
+Test Passed.
+"pyramid" end time: Nov 30 18:45 CST
+"pyramid" time elapsed: 00:00:01
+----------------------------------------------------------
+
+7/10 Testing: pipeline
+7/10 Test: pipeline
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_pipeline"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"pipeline" start time: Nov 30 18:45 CST
+Output:
+----------------------------------------------------------
+CPU pipeline, overlap graph, homography and blend tests passed
+<end of output>
+Test time =   5.60 sec
+----------------------------------------------------------
+Test Passed.
+"pipeline" end time: Nov 30 18:46 CST
+"pipeline" time elapsed: 00:00:05
+----------------------------------------------------------
+
+8/10 Testing: features_extended
+8/10 Test: features_extended
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/test_features_extended" "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/data"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"features_extended" start time: Nov 30 18:46 CST
+Output:
+----------------------------------------------------------
+================================================================================
+ Multicore CPU Feature Detection & Matching Testbench (ECE379K - Dowon Lee)
+================================================================================
+[PASS] Test 1: Descriptor RootSIFT invariants & contrast invariance (887/900 matched keypoints across 5 scales)
+[PASS] Test 2: Synthetic translation + exposure shift (653/663 true inliers = 98.5%)
+[PASS] Test 3: Synthetic perspective homography warp (563/573 true inliers = 98.3%)
+[PASS] Test 4: Bit-exact multicore determinism across {1,2,4,8,16,32,64,128,256} threads
+[PASS] Test 5: Real-photo opencv-boat (3888x2592) feature matching & homography:
+       boat1<->boat2: 364 matches, 203 inliers (RMSE=1.72 px)
+       boat2<->boat3: 459 matches, 174 inliers (RMSE=1.84 px)
+       boat1<->boat3: 158 matches, 87 inliers (RMSE=1.78 px)
+[PASS] Test 6: Boundary & adversarial input validation passed
+================================================================================
+ ALL CPU FEATURE DETECTION & MATCHING TESTBENCH SUITES PASSED
+================================================================================
+<end of output>
+Test time =  36.73 sec
+----------------------------------------------------------
+Test Passed.
+"features_extended" end time: Nov 30 18:46 CST
+"features_extended" time elapsed: 00:00:36
+----------------------------------------------------------
+
+9/10 Testing: alignment_checkpoint
+9/10 Test: alignment_checkpoint
+Command: "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/alignment_checkpoint"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"alignment_checkpoint" start time: Nov 30 18:46 CST
+Output:
+----------------------------------------------------------
+
+=== Translation ===
+1. Given corresponding points (B -> A):
+B (0.000, 0.000) -> A (40.000, 20.000)
+B (200.000, 0.000) -> A (240.000, 20.000)
+B (200.000, 100.000) -> A (240.000, 120.000)
+B (0.000, 100.000) -> A (40.000, 120.000)
+
+2. Calculated homography H (B -> A):
+    1.000000    0.000000   40.000000
+    0.000000    1.000000   20.000000
+    0.000000    0.000000    1.000000
+
+3. Apply H to the B points and compare with A:
+Mapped (40.000, 20.000) | Expected (40.000, 20.000) | Error: 0.000e+00 px
+Mapped (240.000, 20.000) | Expected (240.000, 20.000) | Error: 0.000e+00 px
+Mapped (240.000, 120.000) | Expected (240.000, 120.000) | Error: 0.000e+00 px
+Mapped (40.000, 120.000) | Expected (40.000, 120.000) | Error: 0.000e+00 px
+Reprojection RMSE on the four fitting pairs: 0.000e+00 px
+PASS (tolerance: 1e-8 px)
+
+=== Scaling + translation ===
+1. Given corresponding points (B -> A):
+B (0.000, 0.000) -> A (10.000, 20.000)
+B (200.000, 0.000) -> A (310.000, 20.000)
+B (200.000, 100.000) -> A (310.000, 70.000)
+B (0.000, 100.000) -> A (10.000, 70.000)
+
+2. Calculated homography H (B -> A):
+    1.500000    0.000000   10.000000
+    0.000000    0.500000   20.000000
+    0.000000    0.000000    1.000000
+
+3. Apply H to the B points and compare with A:
+Mapped (10.000, 20.000) | Expected (10.000, 20.000) | Error: 0.000e+00 px
+Mapped (310.000, 20.000) | Expected (310.000, 20.000) | Error: 0.000e+00 px
+Mapped (310.000, 70.000) | Expected (310.000, 70.000) | Error: 0.000e+00 px
+Mapped (10.000, 70.000) | Expected (10.000, 70.000) | Error: 0.000e+00 px
+Reprojection RMSE on the four fitting pairs: 0.000e+00 px
+PASS (tolerance: 1e-8 px)
+
+=== Perspective ===
+1. Given corresponding points (B -> A):
+B (0.000, 0.000) -> A (40.000, 20.000)
+B (200.000, 0.000) -> A (200.000, 16.667)
+B (200.000, 100.000) -> A (200.000, 100.000)
+B (0.000, 100.000) -> A (40.000, 120.000)
+
+2. Calculated homography H (B -> A):
+    1.000000    0.000000   40.000000
+    0.000000    1.000000   20.000000
+    0.001000    0.000000    1.000000
+
+3. Apply H to the B points and compare with A:
+Mapped (40.000, 20.000) | Expected (40.000, 20.000) | Error: 0.000e+00 px
+Mapped (200.000, 16.667) | Expected (200.000, 16.667) | Error: 3.553e-15 px
+Mapped (200.000, 100.000) | Expected (200.000, 100.000) | Error: 0.000e+00 px
+Mapped (40.000, 120.000) | Expected (40.000, 120.000) | Error: 0.000e+00 px
+Reprojection RMSE on the four fitting pairs: 1.776e-15 px
+PASS (tolerance: 1e-8 px)
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"alignment_checkpoint" end time: Nov 30 18:46 CST
+"alignment_checkpoint" time elapsed: 00:00:00
+----------------------------------------------------------
+
+10/10 Testing: cli
+10/10 Test: cli
+Command: "/home/krish/.local/bin/python3.13" "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/tests/test_cli.py" "/mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan/stitcher"
+Directory: /mnt/c/Users/krish/Documents/UT/ECE379K/finalproject/build-tsan
+"cli" start time: Nov 30 18:46 CST
+Output:
+----------------------------------------------------------
+CLI image loading, pyramid export, native stitching and benchmark checks passed
+<end of output>
+Test time =   3.88 sec
+----------------------------------------------------------
+Test Passed.
+"cli" end time: Nov 30 18:46 CST
+"cli" time elapsed: 00:00:03
+----------------------------------------------------------
+
+End testing: Nov 30 18:46 CST

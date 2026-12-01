@@ -157,3 +157,9 @@ claim or submission tag is fabricated by this cleanup.
 The user stopped the wider sweep early for teammate review.
 [Raw partial results](validation/thread-sweep/README.md) include actual sample
 counts; they do not establish an optimum thread count.
+
+## CPU optimization before/after
+
+See [validation/cpu-optimization/README.md](validation/cpu-optimization/README.md)
+for the teammate-inspired CPU optimizations, numerical scope, 11 CUDA / 10 CPU /
+10 ThreadSanitizer test results, and same-machine before/after measurements.
