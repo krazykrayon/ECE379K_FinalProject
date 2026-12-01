@@ -1,0 +1,18 @@
+{
+  "sha256": {
+    "cpu-1.png": "270ddb17b0011d3edb45178f7df72505cc14ee026e66835897c8b491ac613a1c",
+    "cpu-12.png": "270ddb17b0011d3edb45178f7df72505cc14ee026e66835897c8b491ac613a1c",
+    "cpu-16.png": "270ddb17b0011d3edb45178f7df72505cc14ee026e66835897c8b491ac613a1c",
+    "cpu-22.png": "270ddb17b0011d3edb45178f7df72505cc14ee026e66835897c8b491ac613a1c",
+    "cpu-8.png": "270ddb17b0011d3edb45178f7df72505cc14ee026e66835897c8b491ac613a1c",
+    "cuda-1.png": "4b2545ac0fc9b3cf8e50e3d463c9cf97fe02257086b2f416463df54ebbb50e6b",
+    "cuda-12.png": "4b2545ac0fc9b3cf8e50e3d463c9cf97fe02257086b2f416463df54ebbb50e6b",
+    "cuda-16.png": "4b2545ac0fc9b3cf8e50e3d463c9cf97fe02257086b2f416463df54ebbb50e6b",
+    "cuda-22.png": "4b2545ac0fc9b3cf8e50e3d463c9cf97fe02257086b2f416463df54ebbb50e6b",
+    "cuda-8.png": "4b2545ac0fc9b3cf8e50e3d463c9cf97fe02257086b2f416463df54ebbb50e6b"
+  },
+  "identical_across_threads_per_backend": {
+    "cpu": true,
+    "cuda": true
+  }
+}

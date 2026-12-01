@@ -169,3 +169,10 @@ for the teammate-inspired CPU optimizations, numerical scope, 11 CUDA / 10 CPU /
 See [validation/gpu-overhead/README.md](validation/gpu-overhead/README.md) for
 GPU-side layout conversion, deterministic parallel support scans, same-version
 baselines, before/after measurements and correctness/sanitizer records.
+
+## Current aggregate stages and thread sweep
+
+[validation/stage-aggregates/README.md](validation/stage-aggregates/README.md)
+records per-run aggregate medians and the completed focused 1/8/12/16/22-worker
+sweep on the current GPU-layout-optimized code, including complete operation
+timings and raw samples.
