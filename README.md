@@ -88,6 +88,7 @@ and CUDA backend share the same pyramid equations, dimensions and borders.
 | `src/homography.cpp` | Teammate four-point solver, normalization, DLT refits and RANSAC |
 | `src/warp.cpp` | Bounded inverse projective warp and coverage/edge weights |
 | `src/cpu_blend.cpp` | Serial/multithreaded numerical reference for all blend stages |
+| `src/validation.cpp` | Threaded host validation used by the CUDA blend path |
 | `gpu/pipeline.cu` | Upload, Gaussian, Laplacian, band mix, reconstruct, download |
 | `gpu/warp.cu` | Inverse homography, bilinear samples, coverage and edge weights |
 | `gpu/layout.cu` | Interleaved/planar channel conversion on the GPU |
@@ -147,7 +148,8 @@ fused; integral prefixes retain top-to-bottom order within independent column
 stripes. Finite-value checks, blend masks and support scans use the same pool.
 Support boundary scans and final coverage clearing are parallel. Boundary rows
 are concatenated in row-major order; the Manhattan BFS itself remains serial
-to preserve its exact tie behavior.
+to preserve its exact tie behavior. Its queue reserves the known final capacity
+to avoid repeated growth/copies; serial calls avoid per-row temporary queues.
 
 `-DSTITCH_NATIVE=ON` optionally enables CPU tuning for the build machine
 (`-march=native` with GCC/Clang, AVX2 with MSVC). The default is OFF for portability.

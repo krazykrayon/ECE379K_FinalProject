@@ -26,7 +26,7 @@ if(STITCH_SANITIZERS OR STITCH_TSAN)
     add_link_options(${SANITIZERS})
 endif()
 
-add_library(stitch_cpu src/features.cpp src/homography.cpp src/warp.cpp src/cpu_blend.cpp)
+add_library(stitch_cpu src/features.cpp src/homography.cpp src/warp.cpp src/cpu_blend.cpp src/validation.cpp)
 target_include_directories(stitch_cpu PUBLIC include)
 target_link_libraries(stitch_cpu PUBLIC Threads::Threads)
 if(STITCH_NATIVE)

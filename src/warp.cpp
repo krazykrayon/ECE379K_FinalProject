@@ -210,29 +210,41 @@ void extend_into_uncovered(Image &image, const Image &coverage, int threads) {
         return;
     std::vector<std::uint8_t> visited(count);
     std::vector<std::uint32_t> queue;
-    // Build rows independently, then concatenate in original row-major order.
-    // This preserves every BFS tie and resulting pixel while parallelizing scans.
-    std::vector<std::vector<std::uint32_t>> boundary_rows(image.height);
-    parallel_image_rows(image.height, std::size_t(image.width), threads, [&](int first, int last) {
-        for (int y = first; y < last; ++y)
-            for (int x = 0; x < image.width; ++x) {
-                const auto index = static_cast<std::size_t>(y) * image.width + x;
-                if (coverage.pixels[index] == 0)
-                    continue;
-                visited[index] = 1;
-                if ((x > 0 && coverage(x - 1, y) == 0) ||
-                    (x + 1 < image.width && coverage(x + 1, y) == 0) ||
-                    (y > 0 && coverage(x, y - 1) == 0) ||
-                    (y + 1 < image.height && coverage(x, y + 1) == 0))
-                    boundary_rows[y].push_back(static_cast<std::uint32_t>(index));
-            }
-    });
-    std::size_t boundary_count = 0;
-    for (const auto &row : boundary_rows)
-        boundary_count += row.size();
-    queue.reserve(boundary_count);
-    for (const auto &row : boundary_rows)
-        queue.insert(queue.end(), row.begin(), row.end());
+    const auto collect_row = [&](int y, std::vector<std::uint32_t> &boundary) {
+        for (int x = 0; x < image.width; ++x) {
+            const auto index = std::size_t(y) * image.width + x;
+            if (coverage.pixels[index] == 0)
+                continue;
+            visited[index] = 1;
+            if ((x > 0 && coverage(x - 1, y) == 0) ||
+                (x + 1 < image.width && coverage(x + 1, y) == 0) ||
+                (y > 0 && coverage(x, y - 1) == 0) ||
+                (y + 1 < image.height && coverage(x, y + 1) == 0))
+                boundary.push_back(static_cast<std::uint32_t>(index));
+        }
+    };
+    if (threads == 1) {
+        // Avoid per-row queue allocations on the serial reference path.
+        for (int y = 0; y < image.height; ++y)
+            collect_row(y, queue);
+        queue.reserve(queue.size() + count - valid_count);
+    } else {
+        // Preserve the original row-major seed order despite parallel collection.
+        std::vector<std::vector<std::uint32_t>> boundary_rows(image.height);
+        parallel_image_rows(image.height, std::size_t(image.width), threads,
+                            [&](int first, int last) {
+                                for (int y = first; y < last; ++y)
+                                    collect_row(y, boundary_rows[y]);
+                            });
+        std::size_t boundary_count = 0;
+        for (const auto &row : boundary_rows)
+            boundary_count += row.size();
+        // Every missing pixel is queued exactly once: reserve the final size now,
+        // avoiding repeated growth and copies of a potentially huge BFS queue.
+        queue.reserve(boundary_count + count - valid_count);
+        for (const auto &row : boundary_rows)
+            queue.insert(queue.end(), row.begin(), row.end());
+    }
     for (std::size_t next = 0; next < queue.size(); ++next) {
         const auto index = queue[next];
         const int x = static_cast<int>(index % image.width),

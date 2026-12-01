@@ -1,3 +1,4 @@
+#include "stitch/detail/validation.hpp"
 #include "stitch/pyramid.hpp"
 
 #include <algorithm>
@@ -123,6 +124,14 @@ void test_invalid_inputs() {
     rejects([&] { (void)stitch::blend_cpu(image, image, mask, 3); });
     image.pixels[0] = std::numeric_limits<float>::infinity();
     rejects([&] { (void)stitch::reduce_gaussian_cpu(image); });
+    stitch::Image validation_image(640, 480, 3, 0.2f), validation_mask(640, 480, 1, 0.5f);
+    stitch::detail::validate_blend_images(validation_image, validation_image, validation_mask, 6,
+                                          8);
+    validation_image.pixels.back() = std::numeric_limits<float>::infinity();
+    rejects([&] {
+        stitch::detail::validate_blend_images(validation_image, validation_image, validation_mask,
+                                              6, 8);
+    });
     image.pixels.pop_back();
     rejects([&] { (void)stitch::decompose_cpu(image, 3); });
 }
