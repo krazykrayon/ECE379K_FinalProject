@@ -163,3 +163,9 @@ counts; they do not establish an optimum thread count.
 See [validation/cpu-optimization/README.md](validation/cpu-optimization/README.md)
 for the teammate-inspired CPU optimizations, numerical scope, 11 CUDA / 10 CPU /
 10 ThreadSanitizer test results, and same-machine before/after measurements.
+
+## GPU overhead and support scans
+
+See [validation/gpu-overhead/README.md](validation/gpu-overhead/README.md) for
+GPU-side layout conversion, deterministic parallel support scans, same-version
+baselines, before/after measurements and correctness/sanitizer records.

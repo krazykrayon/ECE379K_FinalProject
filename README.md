@@ -293,3 +293,6 @@ Image allocation and temporary device resources; pipeline/blend totals include
 validation, transfers and release. Layout conversion copies float values without
 arithmetic. The public optional `host_threads` parameter controls CUDA host
 validation only, not GPU block size.
+
+Measured results and validation for this change are in
+[the GPU overhead comparison](validation/gpu-overhead/README.md).
