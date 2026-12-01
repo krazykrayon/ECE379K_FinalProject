@@ -82,6 +82,19 @@ make compare BACKEND=cpu
 ./build-cuda/stitcher benchmark --backend all --threads 8 --runs 7 --size 1920x1080
 ```
 
+`make compare` runs **CUDA first, multithread CPU second, CPU1 last**. The
+default comparison worker count is twelve (`THREADS` overrides it). Each mode
+keeps one warmup and the configured timed calls. CPU-only comparison runs the
+multithread case before CPU1. Speedups use the CPU1 row by name, irrespective of
+execution order. Console/CSV distinguish pipeline speedup from complete-process
+speedup. The fixed order favors neither equal temperatures nor randomized
+sampling; record it when reporting results. `make thread_sweep` still shuffles.
+
+Read-only AC/battery status and pre-mode GPU clock/power snapshots are saved in
+metadata when available. Snapshots are not under-load telemetry; unsupported
+queries are recorded as errors and do not stop the comparison. The script changes
+no power settings and cannot guarantee full GPU performance on battery.
+
 `make compare` saves a timestamped `results/pipeline/` folder containing one PNG
 per mode, every run's phase report, a median summary CSV, input/source hashes,
 build/machine information and exact commands. `RUNS=7`, `THREADS=8`, `LEVELS=6`

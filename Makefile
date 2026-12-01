@@ -42,6 +42,7 @@ data:
 benchmark:
 	@python3 tools/benchmark.py ./$(BUILD)/stitcher --backend $(BACKEND) --threads $(THREADS)
 
+compare: THREADS = 12
 compare:
 	@python3 tools/compare_pipeline.py ./$(BUILD)/stitcher $(IMAGES) --threads $(THREADS) --runs $(RUNS) --levels $(LEVELS) --features $(FEATURES) $(if $(filter cpu,$(BACKEND)),--cpu-only,)
 

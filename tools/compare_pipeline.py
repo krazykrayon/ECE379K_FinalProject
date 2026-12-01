@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import statistics
 import subprocess
+import shutil
 import time
 
 from benchmark import capture
@@ -34,24 +35,41 @@ def main():
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = args.output / stamp
     output.mkdir(parents=True, exist_ok=False)
+    nvidia_smi = shutil.which("nvidia-smi")
+    if not nvidia_smi:
+        wsl_smi = Path("/usr/lib/wsl/lib/nvidia-smi")
+        nvidia_smi = str(wsl_smi) if wsl_smi.exists() else "nvidia-smi"
     metadata = {
         "time_utc": stamp, "runs": args.runs, "warmups_per_mode": 1,
         "git": capture(["git", "rev-parse", "HEAD"]),
         "working_tree": capture(["git", "status", "--short"]),
         "cpu": capture(["lscpu"]),
-        "gpu": capture(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv"]),
+        "gpu": capture([nvidia_smi, "--query-gpu=name,driver_version", "--format=csv"]),
         "inputs": {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in images},
         "source_sha256": {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
             for pattern in ("src/*.cpp", "gpu/*", "include/stitch/*.hpp")
             for p in sorted(Path('.').glob(pattern)) if p.is_file()},
         "build_cache": (args.executable.resolve().parent / "CMakeCache.txt").read_text(),
         "thread_placement": "OS scheduling; no explicit affinity", "commands": []}
-    modes = [("cpu1", "cpu", 1), ("cpu_threads", "cpu", args.threads)]
+    modes = [("cpu_threads", "cpu", args.threads), ("cpu1", "cpu", 1)]
     if not args.cpu_only:
-        modes.append(("cuda", "cuda", args.threads))
+        modes.insert(0, ("cuda", "cuda", args.threads))
+    metadata["execution_order"] = [label for label, _, _ in modes]
+    metadata["gpu_state_before_mode"] = {}
+    metadata["power_state"] = capture(["powershell.exe", "-NoProfile", "-Command",
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "$taskPower=[System.Windows.Forms.SystemInformation]::PowerStatus; "
+        "[pscustomobject]@{AC=$taskPower.PowerLineStatus.ToString(); "
+        "BatteryPercent=[math]::Round(100*$taskPower.BatteryLifePercent)} | ConvertTo-Json -Compress"])
+
     rows = []
     try:
         for label, backend, threads in modes:
+            # Read-only snapshots, outside timed calls. These do not force clocks
+            # and do not represent telemetry during the measured workload.
+            metadata["gpu_state_before_mode"][label] = capture([nvidia_smi,
+                "--query-gpu=pstate,temperature.gpu,clocks.sm,clocks.mem,power.draw,power.limit",
+                "--format=csv"])
             reports, process_times = [], []
             for index in range(args.runs + 1):
                 run = "warmup" if index == 0 else str(index)
@@ -76,9 +94,14 @@ def main():
                 row[key + "_ms"] = statistics.median(r["timings_ms"][key] for r in reports)
             rows.append(row)
             print(f"{label}: pipeline {row['pipeline_ms']:.3f} ms, process {row['process_ms']:.3f} ms", flush=True)
-        baseline = rows[0]["pipeline_ms"]
+        # CPU1 is intentionally last; never infer the reference from row position.
+        baseline = next(row for row in rows if row["mode"] == "cpu1")
         for row in rows:
-            row["pipeline_speedup_vs_cpu1"] = baseline / row["pipeline_ms"]
+            row["pipeline_speedup_vs_cpu1"] = baseline["pipeline_ms"] / row["pipeline_ms"]
+            row["process_speedup_vs_cpu1"] = baseline["process_ms"] / row["process_ms"]
+            print(f"{row['mode']}: speedup vs CPU1 - pipeline "
+                  f"{row['pipeline_speedup_vs_cpu1']:.2f}x; complete process "
+                  f"{row['process_speedup_vs_cpu1']:.2f}x", flush=True)
         with (output / "summary.csv").open("x", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=list(rows[0]))
             writer.writeheader()
