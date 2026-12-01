@@ -239,3 +239,10 @@ are outside this implementation. The default canvas limit is 40 megapixels;
 large host/device allocations can still fail. Device memory is released on
 failure. Native Windows CUDA, cluster measurements and broad real-image quality
 remain to be established on the team's target environments.
+
+## Thread sweep
+
+`make thread_sweep` measures CPU and CUDA pipelines across CPU worker counts in
+shuffled rounds. Override `IMAGES`, `LEVELS`, `FEATURES`, `RUNS` and
+`SWEEP_THREADS` as needed. The [partial tower sweep](validation/thread-sweep/README.md)
+was stopped early for teammate optimization review; sample counts are explicit.

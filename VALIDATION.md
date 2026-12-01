@@ -151,3 +151,9 @@ plots, a measured optimization before/after experiment, and an independently
 reproduced submitted revision. The repository supplies the interfaces, tests and
 measurement commands for those tasks. No final report, cluster result, team-role
 claim or submission tag is fabricated by this cleanup.
+
+## Partial thread sweep
+
+The user stopped the wider sweep early for teammate review.
+[Raw partial results](validation/thread-sweep/README.md) include actual sample
+counts; they do not establish an optimum thread count.

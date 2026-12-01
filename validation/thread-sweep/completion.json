@@ -1,0 +1,23 @@
+{
+  "status": "stopped early at user request for teammate optimization review",
+  "planned_measured_rounds": 3,
+  "completed_samples": 23,
+  "samples_per_case": {
+    "cpu-1": 2,
+    "cpu-2": 2,
+    "cpu-4": 1,
+    "cpu-8": 2,
+    "cpu-12": 2,
+    "cpu-16": 1,
+    "cpu-22": 2,
+    "cpu-32": 1,
+    "cuda-1": 1,
+    "cuda-2": 2,
+    "cuda-4": 1,
+    "cuda-8": 1,
+    "cuda-12": 1,
+    "cuda-16": 1,
+    "cuda-22": 2,
+    "cuda-32": 1
+  }
+}
