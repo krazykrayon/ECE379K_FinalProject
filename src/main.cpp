@@ -1,5 +1,6 @@
 #include "stitch/image_io.hpp"
 #include "stitch/pipeline.hpp"
+#include "stitch/warp_demo.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -303,8 +304,24 @@ void benchmark_command(const Arguments &args) {
     }
 }
 
+void warp_command(const Arguments &args) {
+    if (args.files.size() < 3 || args.files.size() > 33)
+        throw std::invalid_argument("warp requires output directory and 2..32 input images");
+    stitch::StitchOptions options;
+    options.backend = backend(args);
+    options.threads = args.integer("--threads", 12, 1, 256);
+    options.max_features = args.integer("--features", 1800, 16, 5000);
+    options.max_canvas_pixels = std::size_t(args.integer("--max-mp", 40, 1, 200)) * 1000000;
+    std::vector<std::filesystem::path> paths;
+    for (std::size_t i = 1; i < args.files.size(); ++i)
+        paths.emplace_back(args.files[i]);
+    stitch::run_warp_demo(args.files[0], paths, options,
+                          args.integer("--max-side", 1600, 64, 8192));
+}
+
 void help() {
     std::cout << "stitcher stitch OUTPUT.png A.jpg B.jpg [C.jpg ...] [--report results.json]\n"
+              << "stitcher warp OUTPUT_DIR A.jpg B.jpg [--max-side 1600]\n"
               << "stitcher pyramid INPUT.jpg OUTPUT_DIR [--levels 8]\n"
               << "stitcher benchmark [--size 1920x1080 --runs 7 --backend cpu|cuda|all]\n"
               << "Common options: --threads N --levels N --backend cpu|cuda\n"
@@ -323,6 +340,9 @@ int main(int argc, char **argv) {
             stitch_command(Arguments(
                 argc, argv,
                 {"--backend", "--threads", "--levels", "--features", "--max-mp", "--report"}));
+        else if (command == "warp")
+            warp_command(Arguments(
+                argc, argv, {"--backend", "--threads", "--features", "--max-side", "--max-mp"}));
         else if (command == "pyramid")
             pyramid_command(Arguments(argc, argv, {"--backend", "--threads", "--levels"}));
         else if (command == "benchmark")

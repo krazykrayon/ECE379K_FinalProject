@@ -52,6 +52,11 @@ struct StitchResult {
     double total_ms = 0;
 };
 
+// CPU registration only: features -> matches -> robust homographies -> overlap graph.
+// Does not warp images or construct blend pyramids. Backend selection is unused.
+Registration register_images(const std::vector<Image> &images, const StitchOptions &options,
+                             CpuTimings *timings = nullptr);
+
 // CPU stages use helper functions in cpu_pipeline.cpp. The calling thread
 // launches and waits for the selected warp and blend backends.
 StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions &options);

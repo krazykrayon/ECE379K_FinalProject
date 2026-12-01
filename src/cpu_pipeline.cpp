@@ -26,8 +26,6 @@ void validate_request(const std::vector<Image> &images, const StitchOptions &opt
         !std::isfinite(options.ransac_threshold) || options.min_inliers < 4 ||
         options.max_canvas_pixels == 0)
         throw std::invalid_argument("Invalid stitching options");
-    if (options.backend == Backend::cuda && !cuda_available())
-        throw std::runtime_error("CUDA backend is unavailable");
     for (const auto &image : images) {
         if (image.width < 2 || image.height < 2 || image.channels != 3 ||
             static_cast<std::size_t>(image.width) > image.pixels.max_size() / image.height / 3 ||
@@ -263,24 +261,31 @@ Image warp_and_blend(const std::vector<Image> &images, const Registration &regis
 }
 } // namespace
 
-StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions &options) {
-    const auto total_start = Clock::now();
+Registration register_images(const std::vector<Image> &images, const StitchOptions &options,
+                             CpuTimings *timings) {
     validate_request(images, options);
-    StitchResult result;
-
+    CpuTimings measured;
     auto start = Clock::now();
     const auto features = detect_all_features(images, options);
-    result.cpu.features_ms = milliseconds(start);
-
+    measured.features_ms = milliseconds(start);
     start = Clock::now();
     const auto matches = match_image_pairs(features, options);
-    result.cpu.matching_ms = milliseconds(start);
-
+    measured.matching_ms = milliseconds(start);
     start = Clock::now();
     const auto pairs = estimate_pair_homographies(images, matches, options);
-    result.registration = connect_overlap_graph(features, pairs);
-    result.cpu.homography_ms = milliseconds(start);
+    auto registration = connect_overlap_graph(features, pairs);
+    measured.homography_ms = milliseconds(start);
+    if (timings)
+        *timings = measured;
+    return registration;
+}
 
+StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions &options) {
+    const auto total_start = Clock::now();
+    if (options.backend == Backend::cuda && !cuda_available())
+        throw std::runtime_error("CUDA backend is unavailable");
+    StitchResult result;
+    result.registration = register_images(images, options, &result.cpu);
     result.image = warp_and_blend(images, result.registration, options, result.cpu, result.blending,
                                   result.gpu_warp);
     result.total_ms = milliseconds(total_start);

@@ -80,6 +80,23 @@ with tempfile.TemporaryDirectory(dir=scratch) as directory:
     result = json.loads(report.read_text())
     assert result["pairs"][0]["accepted"]
     assert abs(result["images"][1]["to_anchor"][2] - 70) < 2
+    demo = root / "warp-demo"
+    run("warp", demo, *paths, "--backend", backend, "--threads", 2)
+    warp = json.loads((demo / "warp.json").read_text())
+    assert warp["kind"] == "warp_only" and not warp["blending"]
+    assert warp["overlay"] == "last_covered_image_wins"
+    assert warp["cpu_reference_checked"] == gpu
+    assert warp["coverage_mismatches"] == 0 and warp["max_image_error"] <= 2e-5
+    assert abs(warp["images"][1]["to_anchor"][2] - 70) < 2
+    for name in ["overview.png", "overlay.png", "input_0.png", "input_1.png",
+                 "warped_0.png", "warped_1.png", "coverage_0.png", "coverage_1.png"]:
+        assert (demo / name).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    data = (demo / "warped_1.png").read_bytes()
+    assert struct.unpack(">II", data[16:24]) == (warp["width"], warp["height"])
+    protected = (demo / "input_0.png").read_bytes()
+    run("warp", demo, demo / "input_0.png", paths[1], success=False)
+    assert (demo / "input_0.png").read_bytes() == protected
+    run("warp", root / "bad-warp", *paths, "--max-side", 0, success=False)
     run("stitch", paths[0], *paths, success=False)
     dangling_report = root / "dangling-report.json"
     dangling_image = root / "dangling-image.png"

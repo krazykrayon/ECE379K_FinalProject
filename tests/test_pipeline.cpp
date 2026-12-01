@@ -49,6 +49,14 @@ int main() {
         options.max_features = 700;
         options.threads = 1;
         const auto serial = stitch::stitch_images(images, options);
+        stitch::CpuTimings registration_times;
+        const auto registration_only =
+            stitch::register_images(images, options, &registration_times);
+        require(registration_only.image_to_anchor == serial.registration.image_to_anchor &&
+                    registration_only.order == serial.registration.order,
+                "registration-only API changed transforms");
+        require(registration_times.warp_ms == 0 && registration_times.masks_ms == 0,
+                "registration-only API executed downstream stages");
         require(serial.registration.order == std::vector<std::size_t>{0, 2, 1},
                 "Incorrect overlap tree");
         const double dx[3] = {0, 360, 180};

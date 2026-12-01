@@ -107,6 +107,20 @@ std::array<unsigned char, 7> glyph(char letter) {
         return {17, 17, 17, 17, 17, 17, 14};
     case 'X':
         return {17, 17, 10, 4, 10, 17, 17};
+    case 'T':
+        return {31, 4, 4, 4, 4, 4, 4};
+    case 'W':
+        return {17, 17, 17, 21, 21, 21, 10};
+    case 'R':
+        return {30, 17, 17, 30, 20, 18, 17};
+    case 'O':
+        return {14, 17, 17, 17, 17, 17, 14};
+    case 'V':
+        return {17, 17, 17, 17, 17, 10, 4};
+    case 'E':
+        return {31, 16, 16, 30, 16, 16, 31};
+    case 'Y':
+        return {17, 17, 10, 4, 4, 4, 4};
     default:
         return {};
     }
@@ -126,9 +140,8 @@ void draw_text(Bitmap &bitmap, int width, int x, int y, const std::string &text,
     }
 }
 
-void draw_tile(Bitmap &bitmap, int width, int x, int y, const Image &image) {
-    constexpr int tile_width = 256;
-    constexpr int tile_height = 172;
+void draw_tile(Bitmap &bitmap, int width, int x, int y, const Image &image, int tile_width = 256,
+               int tile_height = 172) {
     const double factor =
         std::min(double(tile_width) / image.width, double(tile_height) / image.height);
     const int draw_width = std::max(1, static_cast<int>(std::lround(image.width * factor)));
@@ -201,6 +214,34 @@ Image load_image(const std::filesystem::path &path) {
 
 void save_png(const std::filesystem::path &path, const Image &image) {
     write_bitmap(path, rgb_bytes(image), image.width, image.height);
+}
+
+void save_warp_overview(const std::filesystem::path &path, const std::vector<Image> &inputs,
+                        const std::vector<Image> &warps, const Image &overlay) {
+    if (inputs.empty() || inputs.size() != warps.size() || inputs.size() > 32)
+        throw std::invalid_argument("Warp overview requires matching input/warp lists");
+    const int columns = std::min<int>(3, inputs.size());
+    const int rows = (static_cast<int>(inputs.size()) + columns - 1) / columns;
+    const int width = columns * 400 + 40, section = rows * 340 + 50;
+    const int height = section * 2 + 620;
+    Bitmap bitmap(std::size_t(width) * height, Pixel{255, 255, 255});
+    for (int band = 0; band < 2; ++band) {
+        draw_text(bitmap, width, 20, band * section + 12, band ? "WARP" : "INPUT", 4);
+        for (std::size_t index = 0; index < inputs.size(); ++index) {
+            const auto &image = band ? warps[index] : inputs[index];
+            const int x = 20 + static_cast<int>(index % columns) * 400;
+            const int y = band * section + 60 + static_cast<int>(index / columns) * 340;
+            draw_tile(bitmap, width, x, y, image, 380, 285);
+            const auto resolution =
+                band ? std::to_string(overlay.width) + "X" + std::to_string(overlay.height)
+                     : std::to_string(image.width) + "X" + std::to_string(image.height);
+            draw_text(bitmap, width, x + 8, y + 295, std::to_string(index + 1) + " " + resolution,
+                      3);
+        }
+    }
+    draw_text(bitmap, width, 20, section * 2 + 15, "OVERLAY", 4);
+    draw_tile(bitmap, width, 20, section * 2 + 60, overlay, width - 40, 520);
+    write_bitmap(path, bitmap, width, height);
 }
 
 void save_pyramid(const std::filesystem::path &directory, const Pyramid &pyramid) {

@@ -296,3 +296,42 @@ validation only, not GPU block size.
 
 Measured results and validation for this change are in
 [the GPU overhead comparison](validation/gpu-overhead/README.md).
+
+## Warp-only demo
+
+From PowerShell in this checkout:
+
+```powershell
+wsl make warp_test SAMPLE=ut
+wsl make warp_test SAMPLE=boat
+```
+
+The target uses twelve CPU workers, 1800 features, CUDA warping, and a longest
+input side of at most 1600 pixels. `BACKEND=cpu` selects the CPU build;
+`MAX_SIDE=8192` avoids resizing the existing boat JPEGs. The UT preset uses the
+six already upright 1200x1600 images in `data/tower/preview/`. Boats use the three
+existing OpenCV JPEGs (`make data`). Native loading does not interpret camera EXIF
+orientation; use the prepared UT inputs. `IMAGES="a.jpg b.jpg"` with the default
+sample selects custom inputs; `WARP_OUT=out/custom-warp` selects another directory.
+
+Outputs are under `out/warp-ut/` and `out/warp-boat/`:
+
+- `overview.png`: INPUT, WARP and OVERLAY on a white background.
+- `input_N.png`: the input after optional demo resizing.
+- `warped_N.png`: the source mapped into the common canvas, black outside support.
+- `coverage_N.png`: white where that source contributes valid samples.
+- `overlay.png`: hard cuts; the last covered input wins each pixel. No averaging,
+  feathering, Gaussian/Laplacian blending or support fill is performed.
+- `warp.json`: source dimensions, canvas origin, homographies and CPU/GPU checks.
+
+The first input is the anchor. `register_images()` runs only the CPU feature,
+matching and homography helpers. `src/warp_demo.cpp` then calls the actual
+CPU/CUDA warp implementation. CUDA runs compare interpolated samples, coverage
+and edge weights against CPU before exporting. The demo's resizing/export work
+is for visualization; it is not a performance benchmark.
+
+Relevant code: `src/warp_demo.cpp`, `src/cpu_pipeline.cpp`, `src/warp.cpp`,
+`gpu/warp.cu`, and `src/image_io.cpp`. `make warp_test` opens the overview through
+the existing image-viewer helper. Export filenames are zero-based; overview
+labels are one-based. Repeated runs overwrite generated outputs; the manifest
+and overview describe the current run, even if older numbered exports remain.

@@ -65,7 +65,7 @@ target_link_libraries(stitch_pipeline PUBLIC stitch_backend)
 add_library(stitch_io src/image_io.cpp)
 target_include_directories(stitch_io PUBLIC include)
 target_include_directories(stitch_io SYSTEM PRIVATE third_party/stb)
-add_executable(stitcher src/main.cpp)
+add_executable(stitcher src/main.cpp src/warp_demo.cpp)
 target_link_libraries(stitcher PRIVATE stitch_io stitch_pipeline)
 
 include(CTest)
