@@ -37,7 +37,7 @@ Matrix3 prepare_inverse_warp(const Image &source, const Matrix3 &image_to_anchor
                              const CanvasBounds &canvas, int threads = 1);
 
 struct WarpTimings {
-    double total_ms = 0; // Host wall time including validation, allocations and transfers.
+    double total_ms = 0; // Standalone: host wall; resident: upload + kernel device intervals.
     double upload_ms = 0;
     double kernel_ms = 0;
     double download_ms = 0;

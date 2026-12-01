@@ -1,4 +1,5 @@
 CMAKE ?= cmake
+PYTHON ?= python3
 IMAGE ?= data/boat1.jpg
 THREADS ?= 8
 LEVELS ?= 8
@@ -34,26 +35,26 @@ test:
 
 gaussian_test:
 	@./$(BUILD)/stitcher pyramid "$(IMAGE)" out/pyramid --backend $(BACKEND) --levels $(LEVELS) --threads $(THREADS)
-	@python3 tools/open_image.py out/pyramid/overview.png
+	@$(PYTHON) tools/open_image.py out/pyramid/overview.png
 
 data:
-	@python3 tools/fetch_data.py
+	@$(PYTHON) tools/fetch_data.py
 
 benchmark:
-	@python3 tools/benchmark.py ./$(BUILD)/stitcher --backend $(BACKEND) --threads $(THREADS)
+	@$(PYTHON) tools/benchmark.py ./$(BUILD)/stitcher --backend $(BACKEND) --threads $(THREADS)
 
 compare: THREADS = 12
 compare:
-	@python3 tools/compare_pipeline.py ./$(BUILD)/stitcher $(IMAGES) --threads $(THREADS) --runs $(RUNS) --levels $(LEVELS) --features $(FEATURES) $(if $(filter cpu,$(BACKEND)),--cpu-only,)
+	@$(PYTHON) tools/compare_pipeline.py ./$(BUILD)/stitcher $(IMAGES) --threads $(THREADS) --runs $(RUNS) --levels $(LEVELS) --features $(FEATURES) $(if $(filter cpu,$(BACKEND)),--cpu-only,)
 
 thread_sweep:
-	@python3 tools/sweep_threads.py ./$(BUILD)/stitcher $(IMAGES) --threads $(SWEEP_THREADS) --runs $(RUNS) --levels $(LEVELS) --features $(FEATURES) $(if $(filter cpu,$(BACKEND)),--cpu-only,)
+	@$(PYTHON) tools/sweep_threads.py ./$(BUILD)/stitcher $(IMAGES) --threads $(SWEEP_THREADS) --runs $(RUNS) --levels $(LEVELS) --features $(FEATURES) $(if $(filter cpu,$(BACKEND)),--cpu-only,)
 
 warp_test: THREADS = 12
 warp_test: FEATURES = 1800
 warp_test:
 	@./$(BUILD)/stitcher warp "$(WARP_OUT)" $(WARP_IMAGES) --backend $(BACKEND) --threads $(THREADS) --features $(FEATURES) --max-side $(MAX_SIDE)
-	@python3 tools/open_image.py "$(WARP_OUT)/overview.png"
+	@$(PYTHON) tools/open_image.py "$(WARP_OUT)/overview.png"
 
 boat ut: THREADS = 12
 boat: DEMO_IMAGES = $(IMAGES)
@@ -63,4 +64,9 @@ ut: FEATURES = 1800
 boat ut:
 	@echo "Stitching $@ ($(BACKEND), $(THREADS) CPU workers)..."
 	@./$(BUILD)/stitcher stitch "out/demo-$@/stitched.png" $(DEMO_IMAGES) --backend $(BACKEND) --threads $(THREADS) --features $(FEATURES) --levels $(STITCH_LEVELS) --report "out/demo-$@/stitch.json"
-	@python3 tools/open_image.py "out/demo-$@/stitched.png"
+	@$(PYTHON) tools/open_image.py "out/demo-$@/stitched.png"
+
+.PHONY: compare_residency
+compare_residency: THREADS = 12
+compare_residency:
+	@$(PYTHON) tools/compare_residency.py ./$(BUILD)/stitcher $(IMAGES) --threads $(THREADS) --runs $(RUNS) --levels $(LEVELS) --features $(FEATURES)

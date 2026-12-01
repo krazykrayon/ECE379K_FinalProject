@@ -52,14 +52,24 @@ __global__ void inverse_warp(const float *source, int width, int height, int cha
 }
 } // namespace
 
+void gpu::launch_warp(const float *source, int width, int height, int channels,
+                      float *output, float *coverage, float *weight,
+                      const CanvasBounds &canvas, const Matrix3 &matrix, cudaStream_t stream) {
+    InverseMap inverse{};
+    std::copy(matrix.begin(), matrix.end(), inverse.h);
+    const auto count = static_cast<std::size_t>(canvas.width) * canvas.height;
+    inverse_warp<<<gpu::blocks(count), 256, 0, stream>>>(
+        source, width, height, channels, output, coverage, weight, canvas.width, count,
+        canvas.origin_x, canvas.origin_y, inverse);
+    gpu::check(cudaGetLastError(), "launch inverse warp");
+}
+
 WarpedLayer warp_layer_cuda(const Image &source, const Matrix3 &transform,
                             const CanvasBounds &canvas, WarpTimings *timings, int host_threads) {
     const auto start = std::chrono::steady_clock::now();
     if (timings)
         *timings = {};
     const auto matrix = prepare_inverse_warp(source, transform, canvas, host_threads);
-    InverseMap inverse{};
-    std::copy(matrix.begin(), matrix.end(), inverse.h);
     WarpedLayer result{Image(canvas.width, canvas.height, source.channels),
                        Image(canvas.width, canvas.height, 1),
                        Image(canvas.width, canvas.height, 1)};
@@ -80,10 +90,8 @@ WarpedLayer warp_layer_cuda(const Image &source, const Matrix3 &transform,
         uploaded.record(stream.value);
         // 2. Pull bilinear samples and calculate coverage/edge weights.
         const auto count = result.coverage.pixels.size();
-        inverse_warp<<<gpu::blocks(count), 256, 0, stream.value>>>(
-            input.data, source.width, source.height, source.channels, output.data, coverage.data,
-            weight.data, canvas.width, count, canvas.origin_x, canvas.origin_y, inverse);
-        gpu::check(cudaGetLastError(), "launch inverse warp");
+        gpu::launch_warp(input.data, source.width, source.height, source.channels,
+                         output.data, coverage.data, weight.data, canvas, matrix, stream.value);
         warped.record(stream.value);
         // 3. Return layers for the existing host mask/support preparation.
         gpu::check(cudaMemcpyAsync(result.image.pixels.data(), output.data,

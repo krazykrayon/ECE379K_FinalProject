@@ -211,6 +211,8 @@ WarpedLayer warp_selected(const Image &image, const Matrix3 &transform, const Ca
 Image warp_and_blend(const std::vector<Image> &images, const Registration &registration,
                      const StitchOptions &options, CpuTimings &cpu, BlendTimings &blending,
                      WarpTimings &gpu_warp) {
+    if (options.backend == Backend::cuda && options.cuda_resident)
+        return warp_and_blend_cuda(images, registration, options, cpu, blending, gpu_warp);
     std::vector<std::pair<int, int>> dimensions;
     for (const auto &image : images)
         dimensions.emplace_back(image.width, image.height);

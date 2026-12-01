@@ -11,6 +11,7 @@ enum class Backend { cpu, cuda };
 
 struct StitchOptions {
     Backend backend = Backend::cpu;
+    bool cuda_resident = true; // Keep warp, support, masks and blending on the device.
     int threads = 1;
     int levels = 6;
     int max_features = 1200;
@@ -40,7 +41,7 @@ struct CpuTimings {
     double matching_ms = 0;
     double homography_ms = 0;
     double warp_ms = 0; // Selected backend wall time, including CUDA transfers when selected.
-    double masks_ms = 0;
+    double masks_ms = 0; // Selected backend: host wall time or resident GPU event time.
 };
 
 struct StitchResult {
@@ -56,6 +57,12 @@ struct StitchResult {
 // Does not warp images or construct blend pyramids. Backend selection is unused.
 Registration register_images(const std::vector<Image> &images, const StitchOptions &options,
                              CpuTimings *timings = nullptr);
+
+// GPU downstream pipeline. Registration remains on the CPU; only original
+// images are uploaded and the final composite plus a status word downloaded.
+Image warp_and_blend_cuda(const std::vector<Image> &images, const Registration &registration,
+                          const StitchOptions &options, CpuTimings &cpu,
+                          BlendTimings &blending, WarpTimings &warp);
 
 // CPU stages use helper functions in cpu_pipeline.cpp. The calling thread
 // launches and waits for the selected warp and blend backends.

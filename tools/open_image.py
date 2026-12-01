@@ -10,7 +10,7 @@ path = Path(sys.argv[1]).resolve()
 if os.name == "nt":
     os.startfile(path)
 elif "microsoft" in os.uname().release.lower() and shutil.which("powershell.exe"):
-    windows_path = subprocess.check_output(["wslpath", "-w", str(path)], text=True).strip()
+    windows_path = subprocess.check_output(["wslpath", "-w", str(path)], universal_newlines=True).strip()
     quoted = windows_path.replace("'", "''")
     subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"Start-Process -FilePath '{quoted}'"], check=True)
 elif shutil.which("xdg-open") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):

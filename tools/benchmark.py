@@ -13,7 +13,7 @@ import subprocess
 
 def capture(command):
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=30)
         return {"command": command, "returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
     except (OSError, subprocess.TimeoutExpired) as error:
         return {"command": command, "error": str(error)}
@@ -47,7 +47,7 @@ def main():
         for size in args.sizes:
             command = [str(args.executable.resolve()), "benchmark", "--size", size, "--threads", str(args.threads),
                 "--runs", str(args.runs), "--levels", str(args.levels), "--backend", "all" if args.backend == "cuda" else "cpu"]
-            result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+            result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=600)
             metadata["runs"].append({"command": command, "returncode": result.returncode, "stderr": result.stderr})
             print(result.stdout, end="", flush=True)
             if result.returncode:

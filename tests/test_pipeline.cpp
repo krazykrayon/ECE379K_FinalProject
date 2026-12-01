@@ -91,7 +91,16 @@ int main() {
 #ifdef STITCH_WITH_CUDA
         if (stitch::cuda_available()) {
             options.backend = stitch::Backend::cuda;
+            options.cuda_resident = false;
+            const auto staged = stitch::stitch_images(images, options);
+            options.cuda_resident = true;
             const auto gpu = stitch::stitch_images(images, options);
+            require(gpu.gpu_warp.download_ms == 0 && gpu.blending.upload_ms == 0,
+                    "Resident pipeline unexpectedly transferred intermediate images");
+            require(gpu.blending.download_ms > 0, "Resident final download missing");
+            for (std::size_t sample = 0; sample < serial.image.pixels.size(); ++sample)
+                require(std::abs(gpu.image.pixels[sample] - staged.image.pixels[sample]) < 2e-5f,
+                        "Resident/staged CUDA output mismatch");
             require(gpu.gpu_warp.kernel_ms > 0, "CUDA pipeline did not record GPU warping");
             require(gpu.image.pixels.size() == serial.image.pixels.size(), "CUDA canvas mismatch");
             for (std::size_t sample = 0; sample < serial.image.pixels.size(); ++sample)

@@ -73,3 +73,14 @@ def check(cpu_only):
 check(False)
 check(True)
 print("Comparison ordering and CPU1-relative pipeline/process ratios passed")
+
+# Reject accidental reintroduction of Python 3.7-only subprocess keywords.
+import benchmark
+def legacy_run(command, stdout, stderr, universal_newlines, timeout):
+    assert stdout == subprocess.PIPE and stderr == subprocess.PIPE
+    assert universal_newlines is True and timeout == 30
+    return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+import subprocess
+with patch.object(benchmark.subprocess, "run", side_effect=legacy_run):
+    assert benchmark.capture(["fixture"])["stdout"] == "ok"
+print("Python 3.6 subprocess keyword compatibility passed")

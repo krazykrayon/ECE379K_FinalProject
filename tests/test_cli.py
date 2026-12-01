@@ -16,7 +16,7 @@ backend = "cuda" if gpu else "cpu"
 
 
 def run(*arguments, success=True):
-    result = subprocess.run([executable, *map(str, arguments)], capture_output=True, text=True, timeout=120)
+    result = subprocess.run([executable, *map(str, arguments)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
     if gpu and "CUDA backend" in result.stderr and "unavailable" in result.stderr:
         raise SystemExit(77)
     assert (result.returncode == 0) == success, (arguments, result.stdout, result.stderr)

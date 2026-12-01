@@ -91,6 +91,10 @@ void write_report(const std::filesystem::path &path, const stitch::StitchResult 
     file << std::setprecision(10);
     file << "{\n  \"backend\": \"" << (options.backend == stitch::Backend::cuda ? "cuda" : "cpu")
          << "\", \"threads\": " << options.threads << ", \"levels\": " << options.levels
+         << ", \"gpu_resident\": " << (options.backend == stitch::Backend::cuda && options.cuda_resident ? "true" : "false")
+         << ", \"downstream_timing\": \""
+         << (options.backend == stitch::Backend::cuda && options.cuda_resident ? "device_events" : "host_wall")
+         << "\""
          << ",\n  \"width\": " << result.image.width << ", \"height\": " << result.image.height
          << ",\n  \"timings_ms\": {\n    \"file_io\": " << io_ms
          << ", \"pipeline\": " << result.total_ms
@@ -144,6 +148,7 @@ void stitch_command(const Arguments &args) {
         throw std::invalid_argument("stitch requires output.png and 2 to 32 input photos");
     stitch::StitchOptions options;
     options.backend = backend(args);
+    options.cuda_resident = args.integer("--gpu-resident", 1, 0, 1) != 0;
     options.threads = args.integer("--threads", default_threads(), 1, 256);
     options.levels = args.integer("--levels", 6, 1, 32);
     options.max_features = args.integer("--features", 1200, 16, 5000);
@@ -309,6 +314,7 @@ void warp_command(const Arguments &args) {
         throw std::invalid_argument("warp requires output directory and 2..32 input images");
     stitch::StitchOptions options;
     options.backend = backend(args);
+    options.cuda_resident = args.integer("--gpu-resident", 1, 0, 1) != 0;
     options.threads = args.integer("--threads", 12, 1, 256);
     options.max_features = args.integer("--features", 1800, 16, 5000);
     options.max_canvas_pixels = std::size_t(args.integer("--max-mp", 40, 1, 200)) * 1000000;
@@ -325,7 +331,7 @@ void help() {
               << "stitcher pyramid INPUT.jpg OUTPUT_DIR [--levels 8]\n"
               << "stitcher benchmark [--size 1920x1080 --runs 7 --backend cpu|cuda|all]\n"
               << "Common options: --threads N --levels N --backend cpu|cuda\n"
-              << "Stitch options: --features 1200 --max-mp 40\n";
+              << "Stitch options: --features 1200 --max-mp 40 --gpu-resident 1|0\n";
 }
 } // namespace
 
@@ -339,7 +345,7 @@ int main(int argc, char **argv) {
         if (command == "stitch")
             stitch_command(Arguments(
                 argc, argv,
-                {"--backend", "--threads", "--levels", "--features", "--max-mp", "--report"}));
+                {"--backend", "--threads", "--levels", "--features", "--max-mp", "--report", "--gpu-resident"}));
         else if (command == "warp")
             warp_command(Arguments(
                 argc, argv, {"--backend", "--threads", "--features", "--max-side", "--max-mp"}));

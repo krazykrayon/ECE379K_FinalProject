@@ -71,7 +71,7 @@ def main():
                     "--levels", str(args.levels), "--features", str(args.features),
                     "--report", str(report_path)]
                 start = time.perf_counter()
-                result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=600)
                 process_ms = (time.perf_counter() - start) * 1000
                 metadata["commands"].append({"round": round_index, "command": command,
                     "returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr})

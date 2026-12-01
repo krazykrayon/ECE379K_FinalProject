@@ -78,7 +78,7 @@ def main():
                     *map(str, images), "--backend", backend, "--threads", str(threads),
                     "--levels", str(args.levels), "--features", str(args.features), "--report", str(report)]
                 start = time.perf_counter()
-                result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=600)
                 wall_ms = (time.perf_counter() - start) * 1000
                 metadata["commands"].append({"command": command, "returncode": result.returncode,
                     "stdout": result.stdout, "stderr": result.stderr, "warmup": index == 0})

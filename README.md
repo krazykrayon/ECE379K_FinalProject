@@ -32,7 +32,7 @@ cmake --build build-cuda --parallel 4
 ctest --test-dir build-cuda --output-on-failure
 ```
 
-Architecture 89 is for the development RTX 4050. Use the target GPU's architecture
+Architecture 89 is for the development RTX 4050; use 80 for an A100. Use the target GPU's architecture
 when building elsewhere. Omit `STITCH_CUDA` for CPU-only builds. Windows CPU builds
 also work with CMake/MinGW or a C++20 MSVC toolchain. The CUDA development path is
 WSL. From PowerShell in this checkout, prefix Linux commands with `wsl`.
@@ -67,7 +67,7 @@ Use the same executable, images, feature settings and pyramid depth for all mode
 |---|---|---|
 | Serial baseline | `--backend cpu --threads 1` | CPU only, one application worker |
 | Multithread baseline | `--backend cpu --threads 8` | CPU only, parallel feature/warp/blend helpers |
-| Accelerated | `--backend cuda --threads 8` | CPU registration/masks; GPU warp and blend |
+| Accelerated | `--backend cuda --threads 8` | CPU registration; GPU warp, masks, support and blend |
 
 Homography/RANSAC remains serial in all modes. No GPU work is called by the CPU
 modes, even when using the CUDA-enabled executable. A separate `make cpu` build
@@ -124,7 +124,9 @@ and CUDA backend share the same pyramid equations, dimensions and borders.
 | `src/warp.cpp` | Bounded inverse projective warp and coverage/edge weights |
 | `src/cpu_blend.cpp` | Serial/multithreaded numerical reference for all blend stages |
 | `src/validation.cpp` | Threaded host validation used by the CUDA blend path |
-| `gpu/pipeline.cu` | Upload, Gaussian, Laplacian, band mix, reconstruct, download |
+| `gpu/resident.cu` | Reusable workspace and full GPU warp/mask/blend sequence |
+| `gpu/support.cu` | Mask preparation, exact support fill and final clearing |
+| `gpu/pipeline.cu` | Standalone blend and pyramid APIs |
 | `gpu/warp.cu` | Inverse homography, bilinear samples, coverage and edge weights |
 | `gpu/layout.cu` | Interleaved/planar channel conversion on the GPU |
 | `gpu/gaussian.cu` | Horizontal and vertical five-tap reduction kernels |
@@ -150,19 +152,20 @@ new layer is inverse-warped on the selected CPU/CUDA backend and combined with t
 an edge-distance mask. Invalid support is extended before filtering and cleared
 from the final image.
 
-The CUDA path first uploads each original image and runs `gpu/warp.cu`. Warped
-images, coverage and weights return to the host for mask preparation and support
-extension, then the blender uploads native interleaved inputs and converts channels on the
-device. Its reconstructed result is converted back on-device and downloaded
-directly into the output Image. This is a tested staged GPU
-pipeline; keeping those intermediates on the device is a remaining optimization.
-Feature detection, matching, RANSAC, canvas calculation, masks and support fill
-remain on the CPU. GPU work includes inverse warping and all pyramid blend stages.
+The default CUDA path uses `gpu/resident.cu`: upload each original image once,
+then keep warping, mask preparation, support extension, pyramids and the running
+composite on the GPU. Download only the final RGB image and a status word.
+Feature detection, matching, RANSAC and canvas calculation remain on the CPU.
+`gpu/support.cu` matches the CPU Manhattan nearest-support fill, including ties.
 
-The calling CPU thread launches each CUDA call on one stream, then waits for
-completion before using the output. Explicit copies use pageable host vectors.
-There is no transfer/compute overlap in this version. Device buffers and stream
-lifetimes use RAII. A completion guard drains queued copies on exception paths.
+Use `--gpu-resident 0` to retain the previous staged path, which downloads warp
+outputs for CPU preparation and uploads the prepared blend inputs again. The
+standalone warp, blend and pyramid APIs retain their host-returning behavior.
+
+One stream orders GPU work without transfer/compute overlap. The resident path
+reuses device buffers across all layers within a panorama. Explicit copies use
+pageable host vectors. RAII releases resources, and a completion guard drains
+queued copies on exception paths. See [GPU memory schedule](GPU_MEMORY.md).
 
 CPU workers use persistent, cache-line-aligned dispatch slots in
 `include/stitch/thread_pool.hpp`. Each calling host thread owns its pool. Static
@@ -247,10 +250,14 @@ measure overlapping intervals and must not be summed together.
 For a full-pipeline measurement use `stitch --report result.json`. Its pipeline
 wall time excludes image I/O, which has its own field. Repeated CLI process wall
 time includes startup, decoding, PNG encoding and teardown. Registration stays on CPU for both backends; warping follows `--backend`.
-The `warp` field is selected-backend wall time, including validation, allocations
-and transfers for CUDA. `warp_upload`, `warp_kernel` and `warp_download` are CUDA
-event measurements. They are included in `warp`, not extra time to add to it.
-The unprefixed Gaussian/blend transfer fields describe blending only.
+For CPU and staged CUDA, `warp` is selected-backend wall time. For resident
+CUDA, it is the sum of upload and warp/layout device event intervals. Resident
+mask/support and pyramid intervals are also device event measurements;
+allocation remains a host wall interval. Reports identify this via
+`gpu_resident` and `downstream_timing`. Resident warp downloads and blend uploads
+are zero; the final clear/layout/download is charged to blend `download`.
+Use complete pipeline/process wall times for before/after comparisons; see
+[timing scopes](GPU_MEMORY.md). Do not add host wait to device event intervals.
 
 Nsight commands, when counters are available:
 
@@ -319,7 +326,7 @@ records and sanitizer logs. The original TACC measurements are separate evidence
 
 ## CUDA layout and timing scope
 
-The blend hot path performs channel conversion in `gpu/layout.cu`, using one
+The standalone blend API performs channel conversion in `gpu/layout.cu`, using one
 reusable device staging allocation within each call. It does no CPU planar
 packing/unpacking; `pack_ms` is zero. Standalone pyramid export still uses its
 original host conversion path. Upload/download event intervals include their
@@ -370,3 +377,5 @@ Relevant code: `src/warp_demo.cpp`, `src/cpu_pipeline.cpp`, `src/warp.cpp`,
 the existing image-viewer helper. Export filenames are zero-based; overview
 labels are one-based. Repeated runs overwrite generated outputs; the manifest
 and overview describe the current run, even if older numbered exports remain.
+
+GPU stitching now retains downstream images on the device. See [GPU memory schedule](GPU_MEMORY.md) for transfers, timing scopes and staged/resident comparisons.

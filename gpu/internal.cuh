@@ -1,6 +1,7 @@
 #pragma once
 
 #include "stitch/pyramid.hpp"
+#include "stitch/warp.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -208,6 +209,16 @@ __device__ inline float expanded_sample(const DeviceLevel &coarse, int x, int y,
     }
     return sum;
 }
+
+void launch_warp(const float *source, int width, int height, int channels,
+                 float *output, float *coverage, float *weight, const CanvasBounds &canvas,
+                 const Matrix3 &inverse, cudaStream_t stream);
+void prepare_mask(DeviceLevel composite, DeviceLevel layer, float *coverage, float *weight,
+                  const float *layer_coverage, const float *layer_weight, float *mask,
+                  int *status, cudaStream_t stream);
+void extend_support(DeviceLevel image, const float *coverage, int *distance, int *seed,
+                    int *status, cudaStream_t stream);
+void clear_uncovered(DeviceLevel image, const float *coverage, cudaStream_t stream);
 
 void pack_interleaved(const float *source, DeviceLevel planar, cudaStream_t stream);
 void unpack_interleaved(DeviceLevel planar, float *target, cudaStream_t stream);
