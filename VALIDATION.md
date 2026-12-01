@@ -52,6 +52,11 @@ The CUDA warp currently downloads its outputs for CPU mask/support preparation,
 then blending uploads its inputs again. Eliminating this round trip and reusing
 buffers remains an optimization; the reported times include these costs.
 
+## Six-image tower benchmark
+
+See [validation/tower-six/README.md](validation/tower-six/README.md) for the
+current six-image tower stage comparison, complete-backend timings and raw records.
+
 ## Earlier cleanup measurements
 
 Development check on November 30, 2026. Machine: Intel Core Ultra 9 185H, 22 logical

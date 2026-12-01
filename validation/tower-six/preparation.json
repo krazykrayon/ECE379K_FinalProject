@@ -1,0 +1,7 @@
+{
+  "originals": "../IMG_*.JPG",
+  "orientation": "EXIF transpose",
+  "maximum_dimension": 1600,
+  "resampling": "Lanczos",
+  "encoding": "lossless PNG"
+}

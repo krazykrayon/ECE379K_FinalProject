@@ -1,0 +1,107 @@
+{
+  "git_revision": "194ad4dc890bfb76f2c34b673348583dbd52aca2",
+  "images": [
+    {
+      "source_path": "tower_images/IMG_0296.JPG",
+      "file": "IMG_0296.JPG",
+      "bytes": 4953319,
+      "sha256": "c1c5d9871418d867e31b3260c46a91f5f69a1e071f78598a0ccebfd01db4adae"
+    },
+    {
+      "source_path": "tower_images/IMG_0297.JPG",
+      "file": "IMG_0297.JPG",
+      "bytes": 2515248,
+      "sha256": "bd836feb7be1f15ca6b7cab2c19b6ed9974b5e1516d7b03faa09ec3902744e80"
+    },
+    {
+      "source_path": "tower_images/IMG_0298.JPG",
+      "file": "IMG_0298.JPG",
+      "bytes": 3236872,
+      "sha256": "d8567773662b150c02fffcc8efa2670fd1ec0be2bd9ea932a2402c41d8d4274e"
+    },
+    {
+      "source_path": "tower_images/IMG_0299.JPG",
+      "file": "IMG_0299.JPG",
+      "bytes": 2412387,
+      "sha256": "4de6a4e5963a109671b867cbf97eb4d05f78af7140bf7c711a4ea09d56336483"
+    },
+    {
+      "source_path": "tower_images/IMG_0300.JPG",
+      "file": "IMG_0300.JPG",
+      "bytes": 5373817,
+      "sha256": "cc26b343b4b245382ff2e8c0928b1aeaf63b360166330c281783c3aa3a0374e4"
+    },
+    {
+      "source_path": "tower_images/IMG_0302.JPG",
+      "file": "IMG_0302.JPG",
+      "bytes": 1663814,
+      "sha256": "76c984bd3b0a9a26ec078d95bdeb0b84363ecd3ddd9675fb55e17e6d5f557470"
+    },
+    {
+      "source_path": "tower_images/IMG_0303.JPG",
+      "file": "IMG_0303.JPG",
+      "bytes": 3293654,
+      "sha256": "4a85282b6773a1508637ad48d91e8d5554ef456648fddf9efc3fa03145f17c41"
+    },
+    {
+      "source_path": "tower_images/IMG_0304.JPG",
+      "file": "IMG_0304.JPG",
+      "bytes": 3918565,
+      "sha256": "131bf6ac70b4eac81bcfe0ff82af885f2437d92273a4d38504acaff9c26a5247"
+    },
+    {
+      "source_path": "tower_images/IMG_0305.JPG",
+      "file": "IMG_0305.JPG",
+      "bytes": 1892981,
+      "sha256": "4197f42d0eae3cb398f75f9b5037d27703cc18d5e5d8724d0d11e6d06ecd76d2"
+    },
+    {
+      "source_path": "tower_images/IMG_0306.JPG",
+      "file": "IMG_0306.JPG",
+      "bytes": 928499,
+      "sha256": "1a66c7b36b039a3f7ad79f958bc8b9bb978206042d02f38b8b420ebcdc651ef3"
+    },
+    {
+      "source_path": "tower_images/IMG_0307.JPG",
+      "file": "IMG_0307.JPG",
+      "bytes": 2155813,
+      "sha256": "e9d4044a9457605fbd02d96e490c53dced95b3b0dccb56ee90eec9273db68f0c"
+    },
+    {
+      "source_path": "tower_images/IMG_0308.JPG",
+      "file": "IMG_0308.JPG",
+      "bytes": 1005275,
+      "sha256": "67056b63a1ca071e3e84de9e44bbc3b875ed79fce4b008719b6ac7ce3c9dcdb5"
+    },
+    {
+      "source_path": "tower_images/IMG_0309.JPG",
+      "file": "IMG_0309.JPG",
+      "bytes": 4968003,
+      "sha256": "de186107ee33bb0855e73421fda8c1d9d928b988237505a34113b28e6e18902c"
+    },
+    {
+      "source_path": "tower_images/IMG_0310.JPG",
+      "file": "IMG_0310.JPG",
+      "bytes": 3840247,
+      "sha256": "bfc592b1a2537f9bc1fe8a871003dc1d0e8eb5b45fb34122bbd80174be9ae122"
+    },
+    {
+      "source_path": "tower_images/IMG_0311.JPG",
+      "file": "IMG_0311.JPG",
+      "bytes": 4444686,
+      "sha256": "6c9851be20592d18285d6222f24c2feb5d792f353b41d56427ed968dacbe575e"
+    },
+    {
+      "source_path": "tower_images/IMG_0312.JPG",
+      "file": "IMG_0312.JPG",
+      "bytes": 4160150,
+      "sha256": "f093972d8ff87bca7924a57e88be82262b9e0adb83c5229a34839de8db9b2a5b"
+    },
+    {
+      "source_path": "tower_images/IMG_0313.JPG",
+      "file": "IMG_0313.JPG",
+      "bytes": 7234407,
+      "sha256": "0d6e48e3d5bcb069c6d2726ec33fb6472d227d447c8ce1604f31e82c9ce92d90"
+    }
+  ]
+}
