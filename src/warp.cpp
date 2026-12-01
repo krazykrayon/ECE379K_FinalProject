@@ -1,4 +1,5 @@
 #include "stitch/warp.hpp"
+#include "stitch/parallel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +12,7 @@
 namespace stitch {
 namespace {
 
-void validate_image(const Image &image) {
+void validate_image(const Image &image, int threads = 1) {
     if (image.width <= 0 || image.height <= 0 || image.channels <= 0)
         throw std::invalid_argument("warp requires a nonempty image");
     const auto w = static_cast<std::size_t>(image.width),
@@ -19,9 +20,7 @@ void validate_image(const Image &image) {
     const auto c = static_cast<std::size_t>(image.channels), maximum = image.pixels.max_size();
     if (w > maximum / h || w * h > maximum / c || image.pixels.size() != w * h * c)
         throw std::invalid_argument("invalid warp image storage");
-    for (float value : image.pixels)
-        if (!std::isfinite(value))
-            throw std::invalid_argument("nonfinite warp image sample");
+    validate_finite_samples(image.pixels, threads);
 }
 
 Matrix3 validate_transform(const Matrix3 &matrix, int width, int height) {
@@ -53,27 +52,6 @@ Matrix3 validate_transform(const Matrix3 &matrix, int width, int height) {
     if (low <= 1e-12 && high >= -1e-12)
         throw std::invalid_argument("projective horizon crosses or touches source support");
     return normalized;
-}
-
-template <class Function>
-void parallel_rows(int rows, int width, int channels, int threads, const Function &function) {
-    if (threads < 1)
-        throw std::invalid_argument("warp threads must be positive");
-    const auto count = static_cast<std::size_t>(rows) * width * channels;
-    const auto useful = std::max<std::size_t>(1, count / 32768);
-    const int workers = static_cast<int>(std::min<std::size_t>(std::min(rows, threads), useful));
-    if (workers == 1) {
-        function(0, rows);
-        return;
-    }
-    std::vector<std::jthread> pool;
-    pool.reserve(workers - 1);
-    for (int worker = 1; worker < workers; ++worker) {
-        const int begin = static_cast<int>(static_cast<long long>(rows) * worker / workers);
-        const int end = static_cast<int>(static_cast<long long>(rows) * (worker + 1) / workers);
-        pool.emplace_back([&, begin, end] { function(begin, end); });
-    }
-    function(0, rows / workers);
 }
 
 } // namespace
@@ -135,8 +113,8 @@ CanvasBounds canvas_bounds(const std::vector<std::pair<int, int>> &dimensions,
 }
 
 Matrix3 prepare_inverse_warp(const Image &source, const Matrix3 &transform,
-                             const CanvasBounds &canvas) {
-    validate_image(source);
+                             const CanvasBounds &canvas, int threads) {
+    validate_image(source, threads);
     (void)validate_transform(transform, source.width, source.height);
     if (canvas.width <= 0 || canvas.height <= 0 || !std::isfinite(canvas.origin_x) ||
         !std::isfinite(canvas.origin_y))
@@ -146,75 +124,86 @@ Matrix3 prepare_inverse_warp(const Image &source, const Matrix3 &transform,
 
 WarpedLayer warp_layer(const Image &source, const Matrix3 &transform, const CanvasBounds &canvas,
                        int threads) {
-    const auto inverse = prepare_inverse_warp(source, transform, canvas);
+    const auto inverse = prepare_inverse_warp(source, transform, canvas, threads);
     if (threads < 1)
         throw std::invalid_argument("warp threads must be positive");
     // Every destination pixel pulls one interpolated sample from the source.
     // Workers own disjoint output rows and read immutable source/transform data.
     WarpedLayer layer{Image(canvas.width, canvas.height, source.channels),
                       Image(canvas.width, canvas.height, 1), Image(canvas.width, canvas.height, 1)};
-    parallel_rows(canvas.height, canvas.width, source.channels, threads, [&](int begin, int end) {
-        for (int y = begin; y < end; ++y)
-            for (int x = 0; x < canvas.width; ++x) {
-                const double world_x = x + canvas.origin_x, world_y = y + canvas.origin_y;
-                const double denominator = inverse[6] * world_x + inverse[7] * world_y + inverse[8];
-                double source_x = 0, source_y = 0;
-                bool valid_coordinates =
-                    std::isfinite(denominator) && std::abs(denominator) > 1e-14;
-                if (valid_coordinates) {
-                    source_x =
-                        (inverse[0] * world_x + inverse[1] * world_y + inverse[2]) / denominator;
-                    source_y =
-                        (inverse[3] * world_x + inverse[4] * world_y + inverse[5]) / denominator;
-                    valid_coordinates = std::isfinite(source_x) && std::isfinite(source_y);
+    parallel_image_rows(
+        canvas.height, std::size_t(canvas.width) * source.channels, threads,
+        [&](int begin, int end) {
+            for (int y = begin; y < end; ++y)
+                for (int x = 0; x < canvas.width; ++x) {
+                    const double world_x = x + canvas.origin_x, world_y = y + canvas.origin_y;
+                    const double denominator =
+                        inverse[6] * world_x + inverse[7] * world_y + inverse[8];
+                    double source_x = 0, source_y = 0;
+                    bool valid_coordinates =
+                        std::isfinite(denominator) && std::abs(denominator) > 1e-14;
+                    if (valid_coordinates) {
+                        source_x = (inverse[0] * world_x + inverse[1] * world_y + inverse[2]) /
+                                   denominator;
+                        source_y = (inverse[3] * world_x + inverse[4] * world_y + inverse[5]) /
+                                   denominator;
+                        valid_coordinates = std::isfinite(source_x) && std::isfinite(source_y);
+                    }
+                    constexpr double tolerance = 1e-7;
+                    const bool valid = valid_coordinates && source_x >= -tolerance &&
+                                       source_y >= -tolerance &&
+                                       source_x <= source.width - 1 + tolerance &&
+                                       source_y <= source.height - 1 + tolerance;
+                    layer.coverage(x, y) = valid ? 1.0f : 0.0f;
+                    if (!valid_coordinates)
+                        source_x = source_y = 0;
+                    source_x = std::clamp(source_x, 0.0, double(source.width - 1));
+                    source_y = std::clamp(source_y, 0.0, double(source.height - 1));
+                    if (valid)
+                        layer.weight(x, y) = static_cast<float>(
+                            std::min({source_x + 1, source_y + 1, source.width - source_x,
+                                      source.height - source_y}));
+                    const int left = static_cast<int>(std::floor(source_x)),
+                              top = static_cast<int>(std::floor(source_y));
+                    const int right = std::min(left + 1, source.width - 1),
+                              bottom = std::min(top + 1, source.height - 1);
+                    const float fraction_x = static_cast<float>(source_x - left),
+                                fraction_y = static_cast<float>(source_y - top);
+                    for (int c = 0; c < source.channels; ++c) {
+                        const float upper_value = source(left, top, c) * (1 - fraction_x) +
+                                                  source(right, top, c) * fraction_x;
+                        const float lower_value = source(left, bottom, c) * (1 - fraction_x) +
+                                                  source(right, bottom, c) * fraction_x;
+                        layer.image(x, y, c) =
+                            upper_value * (1 - fraction_y) + lower_value * fraction_y;
+                    }
                 }
-                constexpr double tolerance = 1e-7;
-                const bool valid = valid_coordinates && source_x >= -tolerance &&
-                                   source_y >= -tolerance &&
-                                   source_x <= source.width - 1 + tolerance &&
-                                   source_y <= source.height - 1 + tolerance;
-                layer.coverage(x, y) = valid ? 1.0f : 0.0f;
-                if (!valid_coordinates)
-                    source_x = source_y = 0;
-                source_x = std::clamp(source_x, 0.0, double(source.width - 1));
-                source_y = std::clamp(source_y, 0.0, double(source.height - 1));
-                if (valid)
-                    layer.weight(x, y) = static_cast<float>(
-                        std::min({source_x + 1, source_y + 1, source.width - source_x,
-                                  source.height - source_y}));
-                const int left = static_cast<int>(std::floor(source_x)),
-                          top = static_cast<int>(std::floor(source_y));
-                const int right = std::min(left + 1, source.width - 1),
-                          bottom = std::min(top + 1, source.height - 1);
-                const float fraction_x = static_cast<float>(source_x - left),
-                            fraction_y = static_cast<float>(source_y - top);
-                for (int c = 0; c < source.channels; ++c) {
-                    const float upper_value = source(left, top, c) * (1 - fraction_x) +
-                                              source(right, top, c) * fraction_x;
-                    const float lower_value = source(left, bottom, c) * (1 - fraction_x) +
-                                              source(right, bottom, c) * fraction_x;
-                    layer.image(x, y, c) =
-                        upper_value * (1 - fraction_y) + lower_value * fraction_y;
-                }
-            }
-    });
+        });
     return layer;
 }
 
-void extend_into_uncovered(Image &image, const Image &coverage) {
-    validate_image(image);
-    validate_image(coverage);
+void extend_into_uncovered(Image &image, const Image &coverage, int threads) {
+    validate_image(image, threads);
+    validate_image(coverage, threads);
     if (coverage.width != image.width || coverage.height != image.height || coverage.channels != 1)
         throw std::invalid_argument("extension coverage must match image dimensions");
     const std::size_t count = coverage.pixels.size();
     if (count > std::numeric_limits<std::uint32_t>::max())
         throw std::invalid_argument("extension support exceeds queue index range");
+    std::vector<std::size_t> row_counts(coverage.height);
+    parallel_image_rows(
+        coverage.height, std::size_t(coverage.width), threads, [&](int first, int last) {
+            for (int y = first; y < last; ++y)
+                for (int x = 0; x < coverage.width; ++x) {
+                    const float value = coverage(x, y);
+                    if (value != 0 && value != 1)
+                        throw std::invalid_argument("extension coverage must be binary");
+                    row_counts[y] += value == 1;
+                }
+        });
     std::size_t valid_count = 0;
-    for (float value : coverage.pixels) {
-        if (value != 0 && value != 1)
-            throw std::invalid_argument("extension coverage must be binary");
-        valid_count += value == 1;
-    }
+    for (auto value : row_counts)
+        valid_count += value;
     if (valid_count == 0)
         throw std::invalid_argument("cannot extend an image with no source support");
     if (valid_count == count)

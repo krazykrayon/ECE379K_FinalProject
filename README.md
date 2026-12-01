@@ -125,12 +125,29 @@ completion before using the output. Explicit copies use pageable host vectors.
 There is no transfer/compute overlap in this version. Device buffers and stream
 lifetimes use RAII. A completion guard drains queued copies on exception paths.
 
-CPU workers read immutable inputs and write separate rows/features. Dynamic
-feature work uses a relaxed atomic work index; it hands each index to exactly one
-worker. Worker joins complete a stage before dependent data are read. Warping and
-the reference blender partition output rows. Each GPU sample has one writer;
-stream ordering makes producer/consumer stages safe. No shared-memory kernels are
-used.
+CPU workers use persistent, cache-line-aligned dispatch slots in
+`include/stitch/thread_pool.hpp`. Each calling host thread owns its pool. Static
+contiguous chunks avoid a shared atomic work queue; only active workers wake.
+Memory-bound image passes use a 128K-float work grain, leaving small pyramid
+levels serial. Nested calls execute inline. A completion latch orders dependent
+stages, and worker exceptions return to the caller after all workers finish.
+CPU workers read immutable inputs and write disjoint rows/features. Independent
+callers have separate pools. Each GPU sample has one writer; stream ordering
+makes producer/consumer stages safe. No shared-memory kernels are used.
+
+The matcher searches backward only for unique targets that passed the forward
+ratio test. Descriptor distance uses eight independent double accumulators to
+expose SIMD without fast-math. Grouping sums can change their last rounding bits;
+reference tests compare selected matches and distance tolerance. Feature outputs
+and matching remain deterministic across worker counts. Grayscale/extrema are
+fused; integral prefixes retain top-to-bottom order within independent column
+stripes. Finite-value checks, blend masks and support scans use the same pool.
+The Manhattan support-fill BFS itself remains serial to preserve its tie behavior.
+
+`-DSTITCH_NATIVE=ON` optionally enables CPU tuning for the build machine
+(`-march=native` with GCC/Clang, AVX2 with MSVC). The default is OFF for portability.
+Published before/after measurements must state this option; CPU changes described
+here were tested with the default portable release flags.
 
 ## One pyramid contract
 
@@ -229,6 +246,10 @@ Source provenance:
   its validated inverse mapping, bilinear sampling and support semantics to CUDA.
   Integration, CUDA warping, the reference blend, CLI and tests use Codex assistance. Changes preserve source attribution rather than assigning new team
   authorship claims.
+- The persistent pool, static dispatch, fused reductions and pruned matching
+  implement the CPU teammate's supplied performance diagnosis. The fetched
+  `Dowon_CPU` head was still `29d82bf`; these are local adaptations of that
+  diagnosis, rather than a merge of an unpublished optimization commit.
 - Prior art includes Harris and Stephens (1988), Lowe (2004), Arandjelovic and
   Zisserman (2012), normalized DLT/RANSAC, Brown and Lowe (2007), and Burt and
   Adelson (1983). Existing proposal references remain in `proposal-source/ref.bib`.

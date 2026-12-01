@@ -16,7 +16,7 @@ double milliseconds_since(Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 
-void validate_image(const Image &image) {
+void validate_image(const Image &image, int threads) {
     if (image.width <= 0 || image.height <= 0 || image.channels <= 0)
         throw std::invalid_argument("Image dimensions and channels must be positive");
 
@@ -28,10 +28,7 @@ void validate_image(const Image &image) {
         image.pixels.size() != width * height * channels)
         throw std::invalid_argument("Image storage does not match its dimensions");
 
-    for (float value : image.pixels) {
-        if (!std::isfinite(value))
-            throw std::invalid_argument("Image samples must be finite");
-    }
+    validate_finite_samples(image.pixels, threads);
 }
 
 void validate_options(int levels, int threads) {
@@ -63,36 +60,38 @@ Image reduce_level(const Image &input, int threads) {
     Image output(width, height, input.channels);
 
     // First filter across each row and retain source columns 0, 2, 4, ... .
-    parallel_rows(input.height, threads, [&](int first, int last) {
-        for (int y = first; y < last; ++y) {
-            for (int x = 0; x < width; ++x) {
-                for (int channel = 0; channel < input.channels; ++channel) {
-                    float value = 0;
-                    for (int tap = -2; tap <= 2; ++tap) {
-                        const int source_x = reflect101(2LL * x + tap, input.width);
-                        value += weights[tap + 2] * input(source_x, y, channel);
+    parallel_image_rows(
+        input.height, std::size_t(input.width * input.channels), threads, [&](int first, int last) {
+            for (int y = first; y < last; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    for (int channel = 0; channel < input.channels; ++channel) {
+                        float value = 0;
+                        for (int tap = -2; tap <= 2; ++tap) {
+                            const int source_x = reflect101(2LL * x + tap, input.width);
+                            value += weights[tap + 2] * input(source_x, y, channel);
+                        }
+                        horizontal(x, y, channel) = value;
                     }
-                    horizontal(x, y, channel) = value;
                 }
             }
-        }
-    });
+        });
 
     // Then filter down each column and retain source rows 0, 2, 4, ... .
-    parallel_rows(height, threads, [&](int first, int last) {
-        for (int y = first; y < last; ++y) {
-            for (int x = 0; x < width; ++x) {
-                for (int channel = 0; channel < input.channels; ++channel) {
-                    float value = 0;
-                    for (int tap = -2; tap <= 2; ++tap) {
-                        const int source_y = reflect101(2LL * y + tap, input.height);
-                        value += weights[tap + 2] * horizontal(x, source_y, channel);
+    parallel_image_rows(
+        height, std::size_t(width * input.channels), threads, [&](int first, int last) {
+            for (int y = first; y < last; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    for (int channel = 0; channel < input.channels; ++channel) {
+                        float value = 0;
+                        for (int tap = -2; tap <= 2; ++tap) {
+                            const int source_y = reflect101(2LL * y + tap, input.height);
+                            value += weights[tap + 2] * horizontal(x, source_y, channel);
+                        }
+                        output(x, y, channel) = value;
                     }
-                    output(x, y, channel) = value;
                 }
             }
-        }
-    });
+        });
     return output;
 }
 
@@ -111,28 +110,30 @@ ExpansionTaps expansion_taps(int destination) {
 
 Image expand_level(const Image &input, int width, int height, int threads) {
     Image output(width, height, input.channels);
-    parallel_rows(height, threads, [&](int first, int last) {
-        for (int y = first; y < last; ++y) {
-            const auto vertical = expansion_taps(y);
-            for (int x = 0; x < width; ++x) {
-                const auto horizontal = expansion_taps(x);
-                for (int channel = 0; channel < input.channels; ++channel) {
-                    float value = 0;
-                    for (int row = 0; row < vertical.count; ++row) {
-                        const int source_y = reflect101(vertical.first + row, input.height);
-                        float row_value = 0;
-                        for (int column = 0; column < horizontal.count; ++column) {
-                            const int source_x = reflect101(horizontal.first + column, input.width);
-                            row_value +=
-                                horizontal.weights[column] * input(source_x, source_y, channel);
+    parallel_image_rows(
+        height, std::size_t(width * input.channels), threads, [&](int first, int last) {
+            for (int y = first; y < last; ++y) {
+                const auto vertical = expansion_taps(y);
+                for (int x = 0; x < width; ++x) {
+                    const auto horizontal = expansion_taps(x);
+                    for (int channel = 0; channel < input.channels; ++channel) {
+                        float value = 0;
+                        for (int row = 0; row < vertical.count; ++row) {
+                            const int source_y = reflect101(vertical.first + row, input.height);
+                            float row_value = 0;
+                            for (int column = 0; column < horizontal.count; ++column) {
+                                const int source_x =
+                                    reflect101(horizontal.first + column, input.width);
+                                row_value +=
+                                    horizontal.weights[column] * input(source_x, source_y, channel);
+                            }
+                            value += vertical.weights[row] * row_value;
                         }
-                        value += vertical.weights[row] * row_value;
+                        output(x, y, channel) = value;
                     }
-                    output(x, y, channel) = value;
                 }
             }
-        }
-    });
+        });
     return output;
 }
 
@@ -154,12 +155,14 @@ std::vector<Image> build_laplacian(const std::vector<Image> &gaussian, int threa
     for (std::size_t level = 0; level + 1 < gaussian.size(); ++level) {
         const auto &fine = gaussian[level];
         Image detail = expand_level(gaussian[level + 1], fine.width, fine.height, threads);
-        parallel_rows(fine.height, threads, [&](int first, int last) {
-            const auto begin = static_cast<std::size_t>(first) * fine.width * fine.channels;
-            const auto end = static_cast<std::size_t>(last) * fine.width * fine.channels;
-            for (auto sample = begin; sample < end; ++sample)
-                detail.pixels[sample] = fine.pixels[sample] - detail.pixels[sample];
-        });
+        parallel_image_rows(
+            fine.height, std::size_t(fine.width * fine.channels), threads,
+            [&](int first, int last) {
+                const auto begin = static_cast<std::size_t>(first) * fine.width * fine.channels;
+                const auto end = static_cast<std::size_t>(last) * fine.width * fine.channels;
+                for (auto sample = begin; sample < end; ++sample)
+                    detail.pixels[sample] = fine.pixels[sample] - detail.pixels[sample];
+            });
         laplacian.push_back(std::move(detail));
     }
     // The smallest Gaussian image is retained as the reconstruction base.
@@ -169,16 +172,17 @@ std::vector<Image> build_laplacian(const std::vector<Image> &gaussian, int threa
 
 Image mix_level(const Image &a, const Image &b, const Image &mask, int threads) {
     Image output(a.width, a.height, a.channels);
-    parallel_rows(a.height, threads, [&](int first, int last) {
-        for (int y = first; y < last; ++y) {
-            for (int x = 0; x < a.width; ++x) {
-                const float weight = mask(x, y);
-                for (int channel = 0; channel < a.channels; ++channel)
-                    output(x, y, channel) =
-                        weight * a(x, y, channel) + (1.0f - weight) * b(x, y, channel);
-            }
-        }
-    });
+    parallel_image_rows(a.height, std::size_t(a.width * a.channels), threads,
+                        [&](int first, int last) {
+                            for (int y = first; y < last; ++y) {
+                                for (int x = 0; x < a.width; ++x) {
+                                    const float weight = mask(x, y);
+                                    for (int channel = 0; channel < a.channels; ++channel)
+                                        output(x, y, channel) = weight * a(x, y, channel) +
+                                                                (1.0f - weight) * b(x, y, channel);
+                                }
+                            }
+                        });
     return output;
 }
 
@@ -187,41 +191,47 @@ Image reconstruct(const std::vector<Image> &bands, int threads) {
     for (std::size_t level = bands.size() - 1; level > 0; --level) {
         const auto &detail = bands[level - 1];
         Image expanded = expand_level(output, detail.width, detail.height, threads);
-        parallel_rows(detail.height, threads, [&](int first, int last) {
-            const auto begin = static_cast<std::size_t>(first) * detail.width * detail.channels;
-            const auto end = static_cast<std::size_t>(last) * detail.width * detail.channels;
-            for (auto sample = begin; sample < end; ++sample)
-                expanded.pixels[sample] += detail.pixels[sample];
-        });
+        parallel_image_rows(
+            detail.height, std::size_t(detail.width * detail.channels), threads,
+            [&](int first, int last) {
+                const auto begin = static_cast<std::size_t>(first) * detail.width * detail.channels;
+                const auto end = static_cast<std::size_t>(last) * detail.width * detail.channels;
+                for (auto sample = begin; sample < end; ++sample)
+                    expanded.pixels[sample] += detail.pixels[sample];
+            });
         output = std::move(expanded);
     }
     return output;
 }
 
-void validate_blend_inputs(const Image &a, const Image &b, const Image &mask) {
-    validate_image(a);
-    validate_image(b);
-    validate_image(mask);
+void validate_blend_inputs(const Image &a, const Image &b, const Image &mask, int threads) {
+    validate_image(a, threads);
+    validate_image(b, threads);
+    validate_image(mask, threads);
     if (a.width != b.width || a.height != b.height || a.channels != b.channels ||
         mask.width != a.width || mask.height != a.height || mask.channels != 1)
         throw std::invalid_argument(
             "Blending requires equal images and a matching single-channel mask");
-    for (float weight : mask.pixels) {
-        if (weight < 0 || weight > 1)
-            throw std::invalid_argument("Mask weights must be between zero and one");
-    }
+    parallel_ranges(
+        mask.pixels.size(), threads,
+        [&](std::size_t first, std::size_t last) {
+            for (auto i = first; i < last; ++i)
+                if (mask.pixels[i] < 0 || mask.pixels[i] > 1)
+                    throw std::invalid_argument("Mask weights must be between zero and one");
+        },
+        image_grain);
 }
 
 } // namespace
 
 Image reduce_gaussian_cpu(const Image &input, int threads) {
-    validate_image(input);
+    validate_image(input, threads);
     validate_options(1, threads);
     return reduce_level(input, threads);
 }
 
 Image expand_gaussian_cpu(const Image &input, int width, int height, int threads) {
-    validate_image(input);
+    validate_image(input, threads);
     validate_options(1, threads);
     if (width <= 0 || height <= 0 || width / 2 + width % 2 != input.width ||
         height / 2 + height % 2 != input.height)
@@ -230,7 +240,7 @@ Image expand_gaussian_cpu(const Image &input, int width, int height, int threads
 }
 
 Pyramid decompose_cpu(const Image &input, int levels, int threads) {
-    validate_image(input);
+    validate_image(input, threads);
     validate_options(levels, threads);
     Pyramid pyramid;
     pyramid.gaussian = build_gaussian(input, levels, threads);
@@ -242,7 +252,7 @@ Image blend_cpu(const Image &a, const Image &b, const Image &mask, int levels, i
                 BlendTimings *timings) {
     const auto total_start = Clock::now();
     validate_options(levels, threads);
-    validate_blend_inputs(a, b, mask);
+    validate_blend_inputs(a, b, mask, threads);
     BlendTimings measured;
     Image output;
     {

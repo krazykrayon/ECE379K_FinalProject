@@ -1,4 +1,5 @@
 #include "stitch/features.hpp"
+#include "stitch/parallel.hpp"
 #include "stitch/pipeline.hpp"
 #include "stitch/warp.hpp"
 
@@ -32,9 +33,7 @@ void validate_request(const std::vector<Image> &images, const StitchOptions &opt
             static_cast<std::size_t>(image.width) > image.pixels.max_size() / image.height / 3 ||
             image.pixels.size() != static_cast<std::size_t>(image.width) * image.height * 3)
             throw std::invalid_argument("Stitching requires valid RGB images at least 2x2");
-        for (float value : image.pixels)
-            if (!std::isfinite(value))
-                throw std::invalid_argument("Nonfinite image sample");
+        validate_finite_samples(image.pixels, options.threads);
     }
 }
 
@@ -147,29 +146,39 @@ Registration connect_overlap_graph(const std::vector<std::vector<Feature>> &feat
     return registration;
 }
 
-Image prepare_blend_mask(WarpedLayer &composite, WarpedLayer &layer) {
+Image prepare_blend_mask(WarpedLayer &composite, WarpedLayer &layer, int threads) {
     Image mask(composite.image.width, composite.image.height, 1);
-    std::size_t overlap = 0;
-    for (std::size_t pixel = 0; pixel < mask.pixels.size(); ++pixel) {
-        const bool have_a = composite.coverage.pixels[pixel] != 0;
-        const bool have_b = layer.coverage.pixels[pixel] != 0;
-        if (have_a && have_b) {
-            ++overlap;
-            mask.pixels[pixel] = composite.weight.pixels[pixel] /
-                                 (composite.weight.pixels[pixel] + layer.weight.pixels[pixel]);
-        } else {
-            mask.pixels[pixel] = have_a ? 1.0f : 0.0f;
-            for (int channel = 0; channel < 3; ++channel) {
-                const auto sample = pixel * 3 + channel;
-                if (have_a)
-                    layer.image.pixels[sample] = composite.image.pixels[sample];
-                if (have_b)
-                    composite.image.pixels[sample] = layer.image.pixels[sample];
+    std::vector<std::size_t> overlaps(mask.height);
+    parallel_image_rows(
+        mask.height, std::size_t(mask.width) * 3, threads, [&](int first, int last) {
+            for (int y = first; y < last; ++y) {
+                for (std::size_t pixel = std::size_t(y) * mask.width;
+                     pixel < std::size_t(y + 1) * mask.width; ++pixel) {
+                    const bool have_a = composite.coverage.pixels[pixel] != 0;
+                    const bool have_b = layer.coverage.pixels[pixel] != 0;
+                    if (have_a && have_b) {
+                        ++overlaps[y];
+                        mask.pixels[pixel] =
+                            composite.weight.pixels[pixel] /
+                            (composite.weight.pixels[pixel] + layer.weight.pixels[pixel]);
+                    } else {
+                        mask.pixels[pixel] = have_a ? 1.0f : 0.0f;
+                        for (int channel = 0; channel < 3; ++channel) {
+                            const auto sample = pixel * 3 + channel;
+                            if (have_a)
+                                layer.image.pixels[sample] = composite.image.pixels[sample];
+                            if (have_b)
+                                composite.image.pixels[sample] = layer.image.pixels[sample];
+                        }
+                    }
+                    composite.coverage.pixels[pixel] = have_a || have_b ? 1.0f : 0.0f;
+                    composite.weight.pixels[pixel] += layer.weight.pixels[pixel];
+                }
             }
-        }
-        composite.coverage.pixels[pixel] = have_a || have_b ? 1.0f : 0.0f;
-        composite.weight.pixels[pixel] += layer.weight.pixels[pixel];
-    }
+        });
+    std::size_t overlap = 0;
+    for (auto count : overlaps)
+        overlap += count;
     if (overlap == 0)
         throw std::runtime_error("Registered images have no overlapping support");
     return mask;
@@ -204,15 +213,18 @@ WarpedLayer warp_selected(const Image &image, const Matrix3 &transform, const Ca
 Image warp_and_blend(const std::vector<Image> &images, const Registration &registration,
                      const StitchOptions &options, CpuTimings &cpu, BlendTimings &blending,
                      WarpTimings &gpu_warp) {
+    std::vector<std::pair<int, int>> dimensions;
+    for (const auto &image : images)
+        dimensions.emplace_back(image.width, image.height);
     const auto bounds =
-        canvas_bounds(images, registration.image_to_anchor, options.max_canvas_pixels);
+        canvas_bounds(dimensions, registration.image_to_anchor, options.max_canvas_pixels);
     const auto first = registration.order.front();
     auto start = Clock::now();
     auto composite = warp_selected(images[first], registration.image_to_anchor[first], bounds,
                                    options, gpu_warp);
     cpu.warp_ms += milliseconds(start);
     start = Clock::now();
-    extend_into_uncovered(composite.image, composite.coverage);
+    extend_into_uncovered(composite.image, composite.coverage, options.threads);
     cpu.masks_ms += milliseconds(start);
 
     for (std::size_t step = 1; step < registration.order.size(); ++step) {
@@ -222,7 +234,7 @@ Image warp_and_blend(const std::vector<Image> &images, const Registration &regis
                                    options, gpu_warp);
         cpu.warp_ms += milliseconds(start);
         start = Clock::now();
-        const auto mask = prepare_blend_mask(composite, layer);
+        const auto mask = prepare_blend_mask(composite, layer, options.threads);
         cpu.masks_ms += milliseconds(start);
 
         BlendTimings current;
@@ -235,7 +247,7 @@ Image warp_and_blend(const std::vector<Image> &images, const Registration &regis
         add_timings(blending, current);
 
         start = Clock::now();
-        extend_into_uncovered(composite.image, composite.coverage);
+        extend_into_uncovered(composite.image, composite.coverage, options.threads);
         cpu.masks_ms += milliseconds(start);
     }
     for (std::size_t pixel = 0; pixel < composite.coverage.pixels.size(); ++pixel) {

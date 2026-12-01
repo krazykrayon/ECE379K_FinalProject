@@ -1,12 +1,11 @@
 #include "stitch/features.hpp"
+#include "stitch/parallel.hpp"
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
-#include <thread>
 
 namespace stitch {
 namespace {
@@ -15,27 +14,20 @@ double elapsed_ms(Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 constexpr double pi = std::numbers::pi;
-// Support up to 256 hardware threads (e.g. dual-socket AMD EPYC 7763: 2x64 cores, 256 threads).
+// Static chunks avoid one shared atomic operation per row or descriptor.
 template <class F> void parallel_for(int count, int threads, const F &work) {
-    const int workers = std::min({count, threads, 256});
-    if (workers <= 1) {
-        for (int i = 0; i < count; ++i)
-            work(i);
-        return;
-    }
-    std::atomic<int> next{0};
-    const auto run = [&] {
-        for (int i = next.fetch_add(1, std::memory_order_relaxed); i < count;
-             i = next.fetch_add(1, std::memory_order_relaxed))
-            work(i);
-    };
-    std::vector<std::jthread> pool;
-    pool.reserve(static_cast<std::size_t>(workers - 1));
-    for (int i = 1; i < workers; ++i)
-        pool.emplace_back(run);
-    run();
+    parallel_ranges(std::size_t(count), threads, [&](std::size_t first, std::size_t last) {
+        for (auto i = first; i < last; ++i)
+            work(static_cast<int>(i));
+    });
 }
-void validate_image(const Image &image) {
+template <class F> void image_rows(int height, int width, int threads, const F &work) {
+    parallel_image_rows(height, std::size_t(width), threads, [&](int first, int last) {
+        for (int y = first; y < last; ++y)
+            work(y);
+    });
+}
+void validate_image(const Image &image, int threads) {
     if (image.width <= 0 || image.height <= 0 || image.channels <= 0)
         throw std::invalid_argument("Feature input dimensions must be positive");
     const auto w = static_cast<std::size_t>(image.width),
@@ -43,9 +35,7 @@ void validate_image(const Image &image) {
     const auto c = static_cast<std::size_t>(image.channels), max = image.pixels.max_size();
     if (w > max / h || w * h > max / c || image.pixels.size() != w * h * c)
         throw std::invalid_argument("Feature image storage mismatch");
-    for (float value : image.pixels)
-        if (!std::isfinite(value))
-            throw std::invalid_argument("Nonfinite feature input");
+    validate_finite_samples(image.pixels, threads);
 }
 float sample_bilinear(const Image &image, double x, double y) {
     x = std::clamp(x, 0.0, double(image.width - 1));
@@ -58,7 +48,7 @@ float sample_bilinear(const Image &image, double x, double y) {
 }
 Image resize_grayscale(const Image &input, int width, int height, int threads) {
     Image output(width, height, 1);
-    parallel_for(height, threads, [&](int y) {
+    image_rows(height, width, threads, [&](int y) {
         for (int x = 0; x < width; ++x)
             output(x, y) = sample_bilinear(input, (x + .5) * input.width / width - .5,
                                            (y + .5) * input.height / height - .5);
@@ -68,7 +58,7 @@ Image resize_grayscale(const Image &input, int width, int height, int threads) {
 Image gaussian_blur(const Image &input, int threads) {
     constexpr float k[]{1.f / 16, 4.f / 16, 6.f / 16, 4.f / 16, 1.f / 16};
     Image tmp(input.width, input.height, 1), out(input.width, input.height, 1);
-    parallel_for(input.height, threads, [&](int y) {
+    image_rows(input.height, input.width, threads, [&](int y) {
         for (int x = 0; x < input.width; ++x) {
             float v = 0;
             for (int i = -2; i <= 2; ++i)
@@ -76,7 +66,7 @@ Image gaussian_blur(const Image &input, int threads) {
             tmp(x, y) = v;
         }
     });
-    parallel_for(input.height, threads, [&](int y) {
+    image_rows(input.height, input.width, threads, [&](int y) {
         for (int x = 0; x < input.width; ++x) {
             float v = 0;
             for (int i = -2; i <= 2; ++i)
@@ -102,7 +92,7 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
     level.sy = double(oh) / h;
     level.gx = Image(w, h, 1);
     level.gy = Image(w, h, 1);
-    parallel_for(h, threads, [&](int y) {
+    image_rows(h, w, threads, [&](int y) {
         for (int x = 0; x < w; ++x) {
             level.gx(x, y) =
                 .5f * (level.image(std::min(x + 1, w - 1), y) - level.image(std::max(x - 1, 0), y));
@@ -115,7 +105,7 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
     // followed by vertical prefix accumulation for bit-exact determinism.
     const auto stride = static_cast<std::size_t>(w) + 1;
     std::vector<double> xx(stride * (h + 1)), xy(xx.size()), yy(xx.size());
-    parallel_for(h, threads, [&](int y) {
+    image_rows(h, w, threads, [&](int y) {
         double sx = 0, sxy = 0, sy = 0;
         const auto row = static_cast<std::size_t>(y + 1) * stride;
         for (int x = 0; x < w; ++x) {
@@ -128,17 +118,21 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
             yy[row + x + 1] = sy;
         }
     });
-    for (int y = 0; y < h; ++y) {
-        const auto cur = static_cast<std::size_t>(y + 1) * stride,
-                   prev = static_cast<std::size_t>(y) * stride;
-        for (int x = 1; x <= w; ++x) {
-            xx[cur + x] += xx[prev + x];
-            xy[cur + x] += xy[prev + x];
-            yy[cur + x] += yy[prev + x];
+    parallel_for((w + 63) / 64, threads, [&](int stripe) {
+        const int begin = 1 + stripe * 64, end = std::min(w + 1, begin + 64);
+        for (int y = 0; y < h; ++y) {
+            const auto cur = static_cast<std::size_t>(y + 1) * stride,
+                       prev = static_cast<std::size_t>(y) * stride;
+            for (int x = begin; x < end; ++x) {
+                xx[cur + x] += xx[prev + x];
+                xy[cur + x] += xy[prev + x];
+                yy[cur + x] += yy[prev + x];
+            }
         }
-    }
+    });
     Image scores(w, h, 1);
-    parallel_for(h, threads, [&](int y) {
+    std::vector<float> row_peaks(h);
+    image_rows(h, w, threads, [&](int y) {
         if (y < 18 || y >= h - 18)
             return;
         for (int x = 18; x < w - 18; ++x) {
@@ -148,13 +142,14 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
             };
             const double a = sum(xx), b = sum(xy), c = sum(yy);
             scores(x, y) = static_cast<float>(a * c - b * b - .04 * (a + c) * (a + c));
+            row_peaks[y] = std::max(row_peaks[y], scores(x, y));
         }
     });
-    const float peak = *std::max_element(scores.pixels.begin(), scores.pixels.end());
+    const float peak = *std::max_element(row_peaks.begin(), row_peaks.end());
     if (peak <= 1e-16f)
         return level;
     std::vector<std::vector<Candidate>> row_candidates(static_cast<std::size_t>(h));
-    parallel_for(h, threads, [&](int y) {
+    image_rows(h, w, threads, [&](int y) {
         if (y < 19 || y >= h - 19)
             return;
         auto &local = row_candidates[static_cast<std::size_t>(y)];
@@ -280,20 +275,28 @@ void validate_features(const std::vector<Feature> &features) {
     }
 }
 double descriptor_distance(const Feature &a, const Feature &b) {
-    double result = 0;
-    for (std::size_t i = 0; i < 128; ++i) {
-        const double delta = a.descriptor[i] - b.descriptor[i];
-        result += delta * delta;
+    double lanes[8]{};
+    for (std::size_t i = 0; i < 128; i += 8) {
+        for (std::size_t lane = 0; lane < 8; ++lane) {
+            const double delta = a.descriptor[i + lane] - b.descriptor[i + lane];
+            lanes[lane] += delta * delta;
+        }
     }
+    double result = 0;
+    for (double value : lanes)
+        result += value;
     return result;
 }
 } // namespace
 
 namespace {
 
-Image convert_to_grayscale(const Image &image, int threads) {
+Image convert_to_grayscale(const Image &image, int threads,
+                           std::vector<std::pair<float, float>> &extrema) {
     Image grayscale(image.width, image.height, 1);
-    parallel_for(image.height, threads, [&](int y) {
+    extrema.resize(image.height);
+    image_rows(image.height, image.width, threads, [&](int y) {
+        float low = std::numeric_limits<float>::infinity(), high = -low;
         for (int x = 0; x < image.width; ++x) {
             double intensity = 0;
             if (image.channels >= 3) {
@@ -305,21 +308,28 @@ Image convert_to_grayscale(const Image &image, int threads) {
                 intensity /= image.channels;
             }
             grayscale(x, y) = static_cast<float>(intensity);
+            low = std::min(low, grayscale(x, y));
+            high = std::max(high, grayscale(x, y));
         }
+        extrema[y] = {low, high};
     });
     return grayscale;
 }
 
-bool normalize_contrast(Image &grayscale, int threads) {
-    const auto [lowest, highest] =
-        std::minmax_element(grayscale.pixels.begin(), grayscale.pixels.end());
-    const double minimum = *lowest;
-    const double range = static_cast<double>(*highest) - minimum;
+bool normalize_contrast(Image &grayscale, int threads,
+                        const std::vector<std::pair<float, float>> &extrema) {
+    float lowest = extrema.front().first, highest = extrema.front().second;
+    for (const auto &[low, high] : extrema) {
+        lowest = std::min(lowest, low);
+        highest = std::max(highest, high);
+    }
+    const double minimum = lowest;
+    const double range = static_cast<double>(highest) - minimum;
     if (range == 0) {
         return false;
     }
     // The shared range makes descriptors insensitive to affine exposure changes.
-    parallel_for(grayscale.height, threads, [&](int y) {
+    image_rows(grayscale.height, grayscale.width, threads, [&](int y) {
         for (int x = 0; x < grayscale.width; ++x) {
             grayscale(x, y) =
                 static_cast<float>((static_cast<double>(grayscale(x, y)) - minimum) / range);
@@ -391,7 +401,7 @@ std::vector<Feature> describe_selected_corners(const std::vector<Level> &levels,
 std::vector<Feature> detect_features_timed(const Image &image, int max_features, int threads,
                                            FeatureDetectionTimings *timings) {
     const auto total_start = Clock::now();
-    validate_image(image);
+    validate_image(image, threads);
     if (max_features < 1 || max_features > 100000 || threads < 1) {
         throw std::invalid_argument("Feature count must be 1..100000 and threads positive");
     }
@@ -402,8 +412,9 @@ std::vector<Feature> detect_features_timed(const Image &image, int max_features,
     // CPU feature pipeline: grayscale -> normalized contrast -> multiscale
     // Harris corners -> balanced scale selection -> oriented descriptors.
     const auto grayscale_start = Clock::now();
-    Image grayscale = convert_to_grayscale(image, threads);
-    const bool has_contrast = normalize_contrast(grayscale, threads);
+    std::vector<std::pair<float, float>> extrema;
+    Image grayscale = convert_to_grayscale(image, threads, extrema);
+    const bool has_contrast = normalize_contrast(grayscale, threads, extrema);
     if (timings) {
         timings->grayscale_norm_ms = elapsed_ms(grayscale_start);
     }
@@ -477,7 +488,18 @@ std::vector<FeatureMatch> match_features_timed(const std::vector<Feature> &a,
         timings->forward_knn_ms = elapsed_ms(t0);
 
     const auto t1 = Clock::now();
-    parallel_for(static_cast<int>(b.size()), threads, [&](int j) {
+    // Only ratio-passing targets can survive the mutual-nearest test.
+    // Preserve the same nearest-neighbor search and ascending-index tie rule.
+    std::vector<unsigned char> needed(b.size());
+    for (int target : forward)
+        if (target >= 0)
+            needed[target] = 1;
+    std::vector<int> targets;
+    for (std::size_t j = 0; j < needed.size(); ++j)
+        if (needed[j])
+            targets.push_back(static_cast<int>(j));
+    parallel_for(static_cast<int>(targets.size()), threads, [&](int index) {
+        const int j = targets[index];
         double first = std::numeric_limits<double>::infinity();
         for (std::size_t i = 0; i < a.size(); ++i) {
             const double d = descriptor_distance(a[i], b[j]);

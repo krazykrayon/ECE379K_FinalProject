@@ -34,7 +34,7 @@ struct WarpedLayer {
 
 // Shared host validation and matrix inversion for both warp backends.
 Matrix3 prepare_inverse_warp(const Image &source, const Matrix3 &image_to_anchor,
-                             const CanvasBounds &canvas);
+                             const CanvasBounds &canvas, int threads = 1);
 
 struct WarpTimings {
     double total_ms = 0; // Host wall time including validation, allocations and transfers.
@@ -53,6 +53,6 @@ WarpedLayer warp_layer(const Image &source, const Matrix3 &image_to_anchor,
 // traversal. Leaves covered samples untouched, fills only uncovered samples.
 // Useful before pyramid blending of an accumulated, irregular panorama support.
 // Throws if no source support exists; requires binary matching coverage.
-void extend_into_uncovered(Image &image, const Image &coverage);
+void extend_into_uncovered(Image &image, const Image &coverage, int threads = 1);
 
 } // namespace stitch
