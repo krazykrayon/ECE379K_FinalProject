@@ -4,10 +4,13 @@
 #include "stitch/warp.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <exception>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 namespace stitch {
 namespace {
@@ -37,10 +40,42 @@ void validate_request(const std::vector<Image> &images, const StitchOptions &opt
 
 std::vector<std::vector<Feature>> detect_all_features(const std::vector<Image> &images,
                                                       const StitchOptions &options) {
-    std::vector<std::vector<Feature>> features;
-    features.reserve(images.size());
-    for (const auto &image : images)
-        features.push_back(detect_features(image, options.max_features, options.threads));
+    const std::size_t count = images.size();
+    std::vector<std::vector<Feature>> features(count);
+    const std::size_t outer =
+        std::min<std::size_t>(count, static_cast<std::size_t>(options.threads));
+    if (outer <= 1) {
+        for (std::size_t i = 0; i < count; ++i)
+            features[i] = detect_features(images[i], options.max_features, options.threads);
+        return features;
+    }
+    const int base_inner = options.threads / static_cast<int>(outer);
+    const int extra_inner = options.threads % static_cast<int>(outer);
+    std::atomic<std::size_t> next{0};
+    std::vector<std::exception_ptr> failures(outer);
+    auto run_worker = [&](std::size_t worker) {
+        const int inner_threads = base_inner + (static_cast<int>(worker) < extra_inner ? 1 : 0);
+        try {
+            for (;;) {
+                const std::size_t i = next.fetch_add(1, std::memory_order_relaxed);
+                if (i >= count)
+                    break;
+                features[i] = detect_features(images[i], options.max_features, inner_threads);
+            }
+        } catch (...) {
+            failures[worker] = std::current_exception();
+        }
+    };
+    {
+        std::vector<std::jthread> workers;
+        workers.reserve(outer - 1);
+        for (std::size_t w = 1; w < outer; ++w)
+            workers.emplace_back([&, w] { run_worker(w); });
+        run_worker(0);
+    }
+    for (const auto &failure : failures)
+        if (failure)
+            std::rethrow_exception(failure);
     return features;
 }
 
@@ -52,14 +87,52 @@ struct MatchedPair {
 
 std::vector<MatchedPair> match_image_pairs(const std::vector<std::vector<Feature>> &features,
                                            const StitchOptions &options) {
-    std::vector<MatchedPair> pairs;
-    for (std::size_t a = 0; a < features.size(); ++a) {
-        for (std::size_t b = a + 1; b < features.size(); ++b) {
-            pairs.push_back(
-                {a, b,
-                 match_features(features[a], features[b], options.match_ratio, options.threads)});
+    std::vector<std::pair<std::size_t, std::size_t>> work;
+    for (std::size_t a = 0; a < features.size(); ++a)
+        for (std::size_t b = a + 1; b < features.size(); ++b)
+            work.emplace_back(a, b);
+    std::vector<MatchedPair> pairs(work.size());
+    const std::size_t outer =
+        std::min<std::size_t>(work.size(), static_cast<std::size_t>(options.threads));
+    if (outer <= 1) {
+        for (std::size_t idx = 0; idx < work.size(); ++idx) {
+            const auto [a, b] = work[idx];
+            pairs[idx] = {
+                a, b,
+                match_features(features[a], features[b], options.match_ratio, options.threads)};
         }
+        return pairs;
     }
+    const int base_inner = options.threads / static_cast<int>(outer);
+    const int extra_inner = options.threads % static_cast<int>(outer);
+    std::atomic<std::size_t> next{0};
+    std::vector<std::exception_ptr> failures(outer);
+    auto run_worker = [&](std::size_t worker) {
+        const int inner_threads = base_inner + (static_cast<int>(worker) < extra_inner ? 1 : 0);
+        try {
+            for (;;) {
+                const std::size_t idx = next.fetch_add(1, std::memory_order_relaxed);
+                if (idx >= work.size())
+                    break;
+                const auto [a, b] = work[idx];
+                pairs[idx] = {
+                    a, b,
+                    match_features(features[a], features[b], options.match_ratio, inner_threads)};
+            }
+        } catch (...) {
+            failures[worker] = std::current_exception();
+        }
+    };
+    {
+        std::vector<std::jthread> workers;
+        workers.reserve(outer - 1);
+        for (std::size_t w = 1; w < outer; ++w)
+            workers.emplace_back([&, w] { run_worker(w); });
+        run_worker(0);
+    }
+    for (const auto &failure : failures)
+        if (failure)
+            std::rethrow_exception(failure);
     return pairs;
 }
 

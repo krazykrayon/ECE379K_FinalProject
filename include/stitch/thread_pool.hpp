@@ -1,17 +1,39 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <exception>
-#include <functional>
-#include <latch>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
 #include <vector>
 
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#include <immintrin.h>
+#endif
+
 namespace stitch::detail {
+
+inline void cpu_pause() noexcept {
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+    _mm_pause();
+#elif defined(__aarch64__)
+    asm volatile("yield" ::: "memory");
+#elif defined(_M_ARM64)
+    __yield();
+#endif
+}
+
+inline std::size_t hardware_threads() noexcept {
+    static const std::size_t detected = [] {
+        const auto n = std::thread::hardware_concurrency();
+        return n ? static_cast<std::size_t>(n) : std::size_t(1);
+    }();
+    return detected;
+}
 
 inline thread_local bool inside_parallel = false;
 struct ParallelScope {
@@ -24,35 +46,57 @@ struct ParallelScope {
     }
 };
 
-// Implements the persistent/static-dispatch design described by the CPU teammate.
-// Each calling host thread owns its own pool; independent callers never share jobs.
-// Nested parallel calls execute inline. Only active workers are notified, and the
-// caller participates. Every invocation completes before referenced inputs expire.
+// Persistent per-calling-thread pool with cache-line-aligned slots, zero
+// per-dispatch heap allocations, adaptive spin-then-sleep wakeups, and
+// per-slot completion epochs (avoiding shared-latch atomic contention).
+// Nested parallel calls execute inline.
 class ThreadPool {
     struct alignas(64) Slot {
+        std::atomic<std::uint64_t> ready_epoch{0};
+        std::atomic<std::uint64_t> done_epoch{0};
+        std::atomic<bool> sleeping{false};
+        std::atomic<bool> stop{false};
+        std::atomic<int> spin_limit{0};
+        std::uint64_t dispatched_epoch = 0;
+        void (*fn)(void *, std::size_t) = nullptr;
+        void *ctx = nullptr;
+        std::size_t worker_index = 0;
         std::mutex mutex;
         std::condition_variable wake;
-        std::function<void()> job;
-        bool stop = false;
         std::jthread thread;
 
         void loop() {
+            std::uint64_t seen = 0;
             for (;;) {
-                std::function<void()> task;
-                {
-                    std::unique_lock lock(mutex);
-                    wake.wait(lock, [&] { return stop || bool(job); });
-                    if (stop)
-                        return;
-                    task = std::move(job);
+                const std::uint64_t next = seen + 1;
+                const int spins = spin_limit.load(std::memory_order_relaxed);
+                for (int s = 0; s < spins &&
+                                ready_epoch.load(std::memory_order_acquire) < next &&
+                                !stop.load(std::memory_order_acquire);
+                     ++s) {
+                    cpu_pause();
                 }
-                task();
+                if (ready_epoch.load(std::memory_order_acquire) < next &&
+                    !stop.load(std::memory_order_acquire)) {
+                    std::unique_lock lock(mutex);
+                    sleeping.store(true, std::memory_order_seq_cst);
+                    wake.wait(lock, [&] {
+                        return stop.load(std::memory_order_seq_cst) ||
+                               ready_epoch.load(std::memory_order_seq_cst) >= next;
+                    });
+                    sleeping.store(false, std::memory_order_relaxed);
+                }
+                if (stop.load(std::memory_order_acquire))
+                    return;
+                seen = next;
+                fn(ctx, worker_index);
+                done_epoch.store(seen, std::memory_order_release);
             }
         }
         ~Slot() {
             {
                 std::lock_guard lock(mutex);
-                stop = true;
+                stop.store(true, std::memory_order_seq_cst);
             }
             wake.notify_one();
             if (thread.joinable())
@@ -60,10 +104,13 @@ class ThreadPool {
         }
     };
     std::vector<std::unique_ptr<Slot>> slots_;
+    std::vector<std::exception_ptr> failures_;
 
     void grow(std::size_t count) {
         // Reserve before starting workers: publishing a started Slot cannot fail.
         slots_.reserve(count);
+        if (failures_.size() < count + 1)
+            failures_.resize(count + 1);
         while (slots_.size() < count) {
             auto slot = std::make_unique<Slot>();
             auto *address = slot.get();
@@ -87,40 +134,64 @@ class ThreadPool {
         }
         ParallelScope caller_scope;
         grow(workers - 1);
-        std::latch finished(static_cast<std::ptrdiff_t>(workers - 1));
-        std::vector<std::exception_ptr> failures(workers);
-        const auto boundary = [&](std::size_t i) {
-            return count / workers * i + std::min(count % workers, i);
-        };
-        const auto execute = [&](std::size_t i) {
+        struct DispatchState {
+            std::size_t count;
+            std::size_t workers;
+            const F *work;
+            std::exception_ptr *failures;
+        } state{count, workers, &work, failures_.data()};
+
+        auto trampoline = +[](void *raw, std::size_t i) {
+            auto &s = *static_cast<DispatchState *>(raw);
+            const auto first = s.count / s.workers * i + std::min(s.count % s.workers, i);
+            const auto last =
+                s.count / s.workers * (i + 1) + std::min(s.count % s.workers, i + 1);
             ParallelScope scope;
             try {
-                work(boundary(i), boundary(i + 1));
+                (*s.work)(first, last);
             } catch (...) {
-                failures[i] = std::current_exception();
+                s.failures[i] = std::current_exception();
             }
         };
-        // Construct every potentially allocating function before submitting any.
-        std::vector<std::function<void()>> jobs;
-        jobs.reserve(workers - 1);
-        for (std::size_t i = 1; i < workers; ++i)
-            jobs.emplace_back([&, i] {
-                execute(i);
-                finished.count_down();
-            });
+
+        const int spins = workers <= hardware_threads() ? 512 : 0;
         for (std::size_t i = 1; i < workers; ++i) {
             auto &slot = *slots_[i - 1];
-            {
+            slot.fn = trampoline;
+            slot.ctx = &state;
+            slot.worker_index = i;
+            slot.spin_limit.store(spins, std::memory_order_relaxed);
+            const auto target = ++slot.dispatched_epoch;
+            slot.ready_epoch.store(target, std::memory_order_seq_cst);
+            if (slot.sleeping.load(std::memory_order_seq_cst)) {
                 std::lock_guard lock(slot.mutex);
-                slot.job = std::move(jobs[i - 1]);
+                slot.wake.notify_one();
             }
-            slot.wake.notify_one();
         }
-        execute(0);
-        finished.wait();
-        for (const auto &failure : failures)
-            if (failure)
-                std::rethrow_exception(failure);
+        trampoline(&state, 0);
+        for (std::size_t i = 1; i < workers; ++i) {
+            auto &slot = *slots_[i - 1];
+            const auto target = slot.dispatched_epoch;
+            int wait_spins = 0;
+            while (slot.done_epoch.load(std::memory_order_acquire) < target) {
+                if (wait_spins < spins) {
+                    cpu_pause();
+                    ++wait_spins;
+                } else {
+                    std::this_thread::yield();
+                }
+            }
+        }
+        std::exception_ptr first_failure;
+        for (std::size_t i = 0; i < workers; ++i) {
+            if (failures_[i]) {
+                if (!first_failure)
+                    first_failure = failures_[i];
+                failures_[i] = nullptr;
+            }
+        }
+        if (first_failure)
+            std::rethrow_exception(first_failure);
     }
 };
 

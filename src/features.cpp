@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 
@@ -57,21 +58,53 @@ Image resize_grayscale(const Image &input, int width, int height, int threads) {
 }
 Image gaussian_blur(const Image &input, int threads) {
     constexpr float k[]{1.f / 16, 4.f / 16, 6.f / 16, 4.f / 16, 1.f / 16};
-    Image tmp(input.width, input.height, 1), out(input.width, input.height, 1);
-    image_rows(input.height, input.width, threads, [&](int y) {
-        for (int x = 0; x < input.width; ++x) {
+    const int w = input.width, h = input.height;
+    Image tmp(w, h, 1), out(w, h, 1);
+    image_rows(h, w, threads, [&](int y) {
+        const float *src = input.pixels.data() + static_cast<std::size_t>(y) * w;
+        float *dst = tmp.pixels.data() + static_cast<std::size_t>(y) * w;
+        const int left_end = std::min(2, w);
+        for (int x = 0; x < left_end; ++x) {
             float v = 0;
             for (int i = -2; i <= 2; ++i)
-                v += k[i + 2] * input(std::clamp(x + i, 0, input.width - 1), y);
-            tmp(x, y) = v;
+                v += k[i + 2] * src[std::clamp(x + i, 0, w - 1)];
+            dst[x] = v;
+        }
+        for (int x = 2; x < w - 2; ++x) {
+            float v = 0;
+            v += k[0] * src[x - 2];
+            v += k[1] * src[x - 1];
+            v += k[2] * src[x];
+            v += k[3] * src[x + 1];
+            v += k[4] * src[x + 2];
+            dst[x] = v;
+        }
+        for (int x = std::max(left_end, w - 2); x < w; ++x) {
+            float v = 0;
+            for (int i = -2; i <= 2; ++i)
+                v += k[i + 2] * src[std::clamp(x + i, 0, w - 1)];
+            dst[x] = v;
         }
     });
-    image_rows(input.height, input.width, threads, [&](int y) {
-        for (int x = 0; x < input.width; ++x) {
+    image_rows(h, w, threads, [&](int y) {
+        const float *r0 =
+            tmp.pixels.data() + static_cast<std::size_t>(std::clamp(y - 2, 0, h - 1)) * w;
+        const float *r1 =
+            tmp.pixels.data() + static_cast<std::size_t>(std::clamp(y - 1, 0, h - 1)) * w;
+        const float *r2 = tmp.pixels.data() + static_cast<std::size_t>(y) * w;
+        const float *r3 =
+            tmp.pixels.data() + static_cast<std::size_t>(std::clamp(y + 1, 0, h - 1)) * w;
+        const float *r4 =
+            tmp.pixels.data() + static_cast<std::size_t>(std::clamp(y + 2, 0, h - 1)) * w;
+        float *dst = out.pixels.data() + static_cast<std::size_t>(y) * w;
+        for (int x = 0; x < w; ++x) {
             float v = 0;
-            for (int i = -2; i <= 2; ++i)
-                v += k[i + 2] * tmp(x, std::clamp(y + i, 0, input.height - 1));
-            out(x, y) = v;
+            v += k[0] * r0[x];
+            v += k[1] * r1[x];
+            v += k[2] * r2[x];
+            v += k[3] * r3[x];
+            v += k[4] * r4[x];
+            dst[x] = v;
         }
     });
     return out;
@@ -93,23 +126,45 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
     level.gx = Image(w, h, 1);
     level.gy = Image(w, h, 1);
     image_rows(h, w, threads, [&](int y) {
-        for (int x = 0; x < w; ++x) {
-            level.gx(x, y) =
-                .5f * (level.image(std::min(x + 1, w - 1), y) - level.image(std::max(x - 1, 0), y));
-            level.gy(x, y) =
-                .5f * (level.image(x, std::min(y + 1, h - 1)) - level.image(x, std::max(y - 1, 0)));
+        const float *row = level.image.pixels.data() + static_cast<std::size_t>(y) * w;
+        const float *row_p =
+            level.image.pixels.data() + static_cast<std::size_t>(std::min(y + 1, h - 1)) * w;
+        const float *row_m =
+            level.image.pixels.data() + static_cast<std::size_t>(std::max(y - 1, 0)) * w;
+        float *gx_row = level.gx.pixels.data() + static_cast<std::size_t>(y) * w;
+        float *gy_row = level.gy.pixels.data() + static_cast<std::size_t>(y) * w;
+        gx_row[0] = .5f * (row[std::min(1, w - 1)] - row[0]);
+        gy_row[0] = .5f * (row_p[0] - row_m[0]);
+        for (int x = 1; x < w - 1; ++x) {
+            gx_row[x] = .5f * (row[x + 1] - row[x - 1]);
+            gy_row[x] = .5f * (row_p[x] - row_m[x]);
+        }
+        if (w > 1) {
+            gx_row[w - 1] = .5f * (row[w - 1] - row[w - 2]);
+            gy_row[w - 1] = .5f * (row_p[w - 1] - row_m[w - 1]);
         }
     });
     // Integral tensors make a 5x5 Harris integration window constant work.
-    // Row-wise horizontal prefix sums are computed in parallel across cores,
-    // followed by vertical prefix accumulation for bit-exact determinism.
+    // Uninitialized storage avoids serial zero-fill and enables parallel NUMA first-touch;
+    // row 0 and col 0 are explicitly zeroed before horizontal and vertical prefix passes.
     const auto stride = static_cast<std::size_t>(w) + 1;
-    std::vector<double> xx(stride * (h + 1)), xy(xx.size()), yy(xx.size());
+    const auto integral_size = stride * (static_cast<std::size_t>(h) + 1);
+    std::unique_ptr<double[]> xx(new double[integral_size]);
+    std::unique_ptr<double[]> xy(new double[integral_size]);
+    std::unique_ptr<double[]> yy(new double[integral_size]);
+    std::fill_n(xx.get(), stride, 0.0);
+    std::fill_n(xy.get(), stride, 0.0);
+    std::fill_n(yy.get(), stride, 0.0);
     image_rows(h, w, threads, [&](int y) {
         double sx = 0, sxy = 0, sy = 0;
         const auto row = static_cast<std::size_t>(y + 1) * stride;
+        xx[row] = 0;
+        xy[row] = 0;
+        yy[row] = 0;
+        const float *gx_row = level.gx.pixels.data() + static_cast<std::size_t>(y) * w;
+        const float *gy_row = level.gy.pixels.data() + static_cast<std::size_t>(y) * w;
         for (int x = 0; x < w; ++x) {
-            const double a = level.gx(x, y), b = level.gy(x, y);
+            const double a = gx_row[x], b = gy_row[x];
             sx += a * a;
             sxy += a * b;
             sy += b * b;
@@ -118,8 +173,8 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
             yy[row + x + 1] = sy;
         }
     });
-    parallel_for((w + 63) / 64, threads, [&](int stripe) {
-        const int begin = 1 + stripe * 64, end = std::min(w + 1, begin + 64);
+    parallel_for((w + 31) / 32, threads, [&](int stripe) {
+        const int begin = 1 + stripe * 32, end = std::min(w + 1, begin + 32);
         for (int y = 0; y < h; ++y) {
             const auto cur = static_cast<std::size_t>(y + 1) * stride,
                        prev = static_cast<std::size_t>(y) * stride;
@@ -135,15 +190,20 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
     image_rows(h, w, threads, [&](int y) {
         if (y < 18 || y >= h - 18)
             return;
+        float local_peak = 0.0f;
+        const auto r_hi = static_cast<std::size_t>(y + 3) * stride;
+        const auto r_lo = static_cast<std::size_t>(y - 2) * stride;
+        float *score_row = scores.pixels.data() + static_cast<std::size_t>(y) * w;
         for (int x = 18; x < w - 18; ++x) {
-            const auto sum = [&](const std::vector<double> &p) {
-                return p[(y + 3) * stride + x + 3] - p[(y - 2) * stride + x + 3] -
-                       p[(y + 3) * stride + x - 2] + p[(y - 2) * stride + x - 2];
+            const auto sum = [&](const double *p) {
+                return p[r_hi + x + 3] - p[r_lo + x + 3] - p[r_hi + x - 2] + p[r_lo + x - 2];
             };
-            const double a = sum(xx), b = sum(xy), c = sum(yy);
-            scores(x, y) = static_cast<float>(a * c - b * b - .04 * (a + c) * (a + c));
-            row_peaks[y] = std::max(row_peaks[y], scores(x, y));
+            const double a = sum(xx.get()), b = sum(xy.get()), c = sum(yy.get());
+            const float s = static_cast<float>(a * c - b * b - .04 * (a + c) * (a + c));
+            score_row[x] = s;
+            local_peak = std::max(local_peak, s);
         }
+        row_peaks[y] = local_peak;
     });
     const float peak = *std::max_element(row_peaks.begin(), row_peaks.end());
     if (peak <= 1e-16f)
@@ -196,6 +256,14 @@ Level build_feature_level(Image image, int ow, int oh, int maximum, int threads)
     return level;
 }
 double dominant_orientation(const Level &level, const Candidate &point) {
+    static const auto weights = [] {
+        std::array<double, 17 * 17> table{};
+        for (int y = -8; y <= 8; ++y)
+            for (int x = -8; x <= 8; ++x)
+                table[static_cast<std::size_t>((y + 8) * 17 + (x + 8))] =
+                    std::exp(-(x * x + y * y) / 32.0);
+        return table;
+    }();
     std::array<double, 36> histogram{};
     for (int y = -8; y <= 8; ++y)
         for (int x = -8; x <= 8; ++x) {
@@ -203,7 +271,8 @@ double dominant_orientation(const Level &level, const Candidate &point) {
                          gy = level.gy(point.x + x, point.y + y);
             const double angle = (std::atan2(gy, gx) + pi) * 36 / (2 * pi);
             const int bin = static_cast<int>(angle) % 36;
-            histogram[bin] += std::hypot(gx, gy) * std::exp(-(x * x + y * y) / 32.0);
+            histogram[bin] +=
+                std::hypot(gx, gy) * weights[static_cast<std::size_t>((y + 8) * 17 + (x + 8))];
         }
     for (int k = 0; k < 6; ++k) {
         const auto old = histogram;
@@ -219,6 +288,16 @@ double dominant_orientation(const Level &level, const Candidate &point) {
     return (bin + delta + .5) * 2 * pi / 36 - pi;
 }
 Feature describe_corner(const Level &level, const Candidate &point) {
+    static const auto weights = [] {
+        std::array<double, 16 * 16> table{};
+        for (int y = -8; y < 8; ++y)
+            for (int x = -8; x < 8; ++x) {
+                const double u = x + .5, v = y + .5;
+                table[static_cast<std::size_t>((y + 8) * 16 + (x + 8))] =
+                    std::exp(-(u * u + v * v) / 128);
+            }
+        return table;
+    }();
     Feature f;
     f.x = (point.x + .5) * level.sx - .5;
     f.y = (point.y + .5) * level.sy - .5;
@@ -232,7 +311,8 @@ Feature describe_corner(const Level &level, const Candidate &point) {
             const double px = point.x + co * u - si * v, py = point.y + si * u + co * v;
             const double gx = sample_bilinear(level.gx, px, py),
                          gy = sample_bilinear(level.gy, px, py);
-            const double magnitude = std::hypot(gx, gy) * std::exp(-(u * u + v * v) / 128);
+            const double magnitude =
+                std::hypot(gx, gy) * weights[static_cast<std::size_t>((y + 8) * 16 + (x + 8))];
             double angle = std::atan2(gy, gx) - f.angle;
             angle -= std::floor(angle / (2 * pi)) * 2 * pi;
             const double ob = angle * 8 / (2 * pi), xb = (u + 8) / 4 - .5, yb = (v + 8) / 4 - .5;
@@ -501,13 +581,15 @@ std::vector<FeatureMatch> match_features_timed(const std::vector<Feature> &a,
     parallel_for(static_cast<int>(targets.size()), threads, [&](int index) {
         const int j = targets[index];
         double first = std::numeric_limits<double>::infinity();
+        int best = -1;
         for (std::size_t i = 0; i < a.size(); ++i) {
             const double d = descriptor_distance(a[i], b[j]);
             if (d < first) {
                 first = d;
-                backward[j] = static_cast<int>(i);
+                best = static_cast<int>(i);
             }
         }
+        backward[j] = best;
     });
     if (timings)
         timings->backward_nn_ms = elapsed_ms(t1);

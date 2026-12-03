@@ -5,7 +5,7 @@
 #include <vector>
 
 namespace stitch {
-inline constexpr std::size_t image_grain = 128 * 1024; // float samples, about 512 KiB
+inline constexpr std::size_t image_grain = 16 * 1024; // float samples, about 64 KiB
 
 template <class F>
 void parallel_ranges(std::size_t count, int threads, const F &work, std::size_t grain = 1) {
