@@ -50,7 +50,8 @@ struct StitchResult {
     CpuTimings cpu;
     BlendTimings blending;
     WarpTimings gpu_warp;
-    double total_ms = 0;
+    double total_ms = 0;     // Pipeline wall time, excluding cuda_init_ms.
+    double cuda_init_ms = 0; // One-time CUDA context startup (CUDA backend only).
 };
 
 // CPU registration only: features -> matches -> robust homographies -> overlap graph.

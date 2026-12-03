@@ -35,6 +35,9 @@ Image blend_cpu(const Image &a, const Image &b, const Image &mask, int levels, i
                 BlendTimings *timings = nullptr);
 
 bool cuda_available() noexcept;
+// Creates the CUDA primary context (one-time driver/context startup) and returns
+// its wall time in ms. Later CUDA calls in the process no longer pay this cost.
+double cuda_initialize();
 Pyramid decompose_cuda(const Image &input, int levels);
 Image blend_cuda(const Image &a, const Image &b, const Image &mask, int levels,
                  BlendTimings *timings = nullptr, int host_threads = 1);

@@ -98,6 +98,7 @@ void write_report(const std::filesystem::path &path, const stitch::StitchResult 
          << ",\n  \"width\": " << result.image.width << ", \"height\": " << result.image.height
          << ",\n  \"timings_ms\": {\n    \"file_io\": " << io_ms
          << ", \"pipeline\": " << result.total_ms
+         << ", \"cuda_init\": " << result.cuda_init_ms
          << ",\n    \"features\": " << result.cpu.features_ms
          << ", \"matching\": " << result.cpu.matching_ms
          << ", \"homography\": " << result.cpu.homography_ms
@@ -177,7 +178,10 @@ void stitch_command(const Arguments &args) {
         write_report(report, result, io_ms, options);
     std::cout << "Saved " << output << " (" << result.image.width << 'x' << result.image.height
               << ")\n"
-              << "Pipeline " << result.total_ms << " ms, image I/O " << io_ms << " ms\n";
+              << "Pipeline " << result.total_ms << " ms, image I/O " << io_ms << " ms";
+    if (options.backend == stitch::Backend::cuda)
+        std::cout << ", CUDA init " << result.cuda_init_ms << " ms";
+    std::cout << '\n';
 }
 
 void pyramid_command(const Arguments &args) {

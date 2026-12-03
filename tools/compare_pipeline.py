@@ -49,7 +49,10 @@ def main():
         "source_sha256": {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
             for pattern in ("src/*.cpp", "gpu/*", "include/stitch/*.hpp")
             for p in sorted(Path('.').glob(pattern)) if p.is_file()},
-        "build_cache": (args.executable.resolve().parent / "CMakeCache.txt").read_text(),
+        # Multi-config generators (Visual Studio) put the exe in Release/ below the cache.
+        "build_cache": next((d / "CMakeCache.txt").read_text()
+            for d in (args.executable.resolve().parent, args.executable.resolve().parent.parent)
+            if (d / "CMakeCache.txt").exists()),
         "thread_placement": "OS scheduling; no explicit affinity", "commands": []}
     modes = [("cpu_threads", "cpu", args.threads), ("cpu1", "cpu", 1)]
     if not args.cpu_only:

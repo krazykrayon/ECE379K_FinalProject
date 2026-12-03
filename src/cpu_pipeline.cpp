@@ -283,10 +283,14 @@ Registration register_images(const std::vector<Image> &images, const StitchOptio
 }
 
 StitchResult stitch_images(const std::vector<Image> &images, const StitchOptions &options) {
-    const auto total_start = Clock::now();
     if (options.backend == Backend::cuda && !cuda_available())
         throw std::runtime_error("CUDA backend is unavailable");
     StitchResult result;
+    // Start CUDA before the pipeline timer so context creation is reported
+    // separately instead of inflating the first timed GPU stage.
+    if (options.backend == Backend::cuda)
+        result.cuda_init_ms = cuda_initialize();
+    const auto total_start = Clock::now();
     result.registration = register_images(images, options, &result.cpu);
     result.image = warp_and_blend(images, result.registration, options, result.cpu, result.blending,
                                   result.gpu_warp);

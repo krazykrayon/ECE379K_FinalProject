@@ -55,6 +55,12 @@ bool cuda_available() noexcept {
     return cudaGetDeviceCount(&devices) == cudaSuccess && devices > 0;
 }
 
+double cuda_initialize() {
+    const auto start = Clock::now();
+    gpu::check(cudaFree(nullptr), "initialize CUDA context");
+    return elapsed_ms(start);
+}
+
 Pyramid decompose_cuda(const Image &input, int levels) {
     gpu::validate_image(input);
     if (levels < 1)

@@ -7,6 +7,9 @@ namespace stitch {
 bool cuda_available() noexcept {
     return false;
 }
+double cuda_initialize() {
+    throw std::runtime_error("Rebuild with -DSTITCH_CUDA=ON to enable CUDA");
+}
 Pyramid decompose_cuda(const Image &, int) {
     throw std::runtime_error("Rebuild with -DSTITCH_CUDA=ON to enable CUDA");
 }
