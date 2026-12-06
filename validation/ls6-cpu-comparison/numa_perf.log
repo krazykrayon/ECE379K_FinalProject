@@ -1,0 +1,31 @@
+=== final 64T default ===
+Saved "/tmp/out.png" (8392x4173)
+Pipeline 2874.66 ms, image I/O 4359.8 ms
+=== final 64T pinned to socket 0 (numactl --cpunodebind=0 --membind=0) ===
+Saved "/tmp/out.png" (8392x4173)
+Pipeline 2567.13 ms, image I/O 4365.51 ms
+=== final 128T default ===
+Saved "/tmp/out.png" (8392x4173)
+Pipeline 3148 ms, image I/O 4378.31 ms
+=== final 128T interleaved memory (numactl --interleave=all) ===
+Saved "/tmp/out.png" (8392x4173)
+Pipeline 3502.14 ms, image I/O 4488.29 ms
+=== perf stat (if permitted on LS6) ===
+Saved "/tmp/out.png" (8392x4173)
+Pipeline 3178.66 ms, image I/O 4436.07 ms
+
+ Performance counter stats for '/home1/11823/dowonlee4814/ECE379K/Final_Project_final/build-cpu/stitcher stitch /tmp/out.png /home1/11823/dowonlee4814/ECE379K/Final_Project_V3/data/boat1.jpg /home1/11823/dowonlee4814/ECE379K/Final_Project_V3/data/boat2.jpg /home1/11823/dowonlee4814/ECE379K/Final_Project_V3/data/boat3.jpg --backend cpu --threads 128 --levels 6 --features 1200':
+
+   142,299,503,532      cycles                                                        (25.01%)
+   257,535,361,139      instructions              #    1.81  insn per cycle           (24.98%)
+     2,717,863,187      cache-references                                              (25.06%)
+       346,614,614      cache-misses              #   12.753 % of all cache refs      (25.08%)
+            15,156      context-switches                                            
+               711      cpu-migrations                                              
+
+       7.842303933 seconds time elapsed
+
+      43.929255000 seconds user
+       2.367143000 seconds sys
+
+

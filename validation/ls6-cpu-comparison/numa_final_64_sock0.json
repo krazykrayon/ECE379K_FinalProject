@@ -1,0 +1,22 @@
+{
+  "backend": "cpu", "threads": 64, "levels": 6, "gpu_resident": false, "downstream_timing": "host_wall",
+  "width": 8392, "height": 4173,
+  "timings_ms": {
+    "file_io": 4365.512072, "pipeline": 2567.127237, "cuda_init": 0,
+    "features": 205.6494, "matching": 6.200457, "homography": 3.70648,
+    "warp": 242.207842, "mask_preparation": 771.805118, "warp_upload": 0, "warp_kernel": 0, "warp_download": 0,
+    "blend_total": 1321.052976, "pack": 0, "allocation": 0,
+    "upload": 0, "gaussian": 572.424913, "laplacian": 384.80424,
+    "mix": 136.157391, "reconstruct": 192.356089, "download": 0, "host_wait": 0
+  },
+  "images": [
+    {"index": 0, "features": 1200, "to_anchor": [1,0,0,0,1,0,0,0,1]},
+    {"index": 1, "features": 1200, "to_anchor": [0.8093761646,0.004858832334,1214.970436,-0.06277198478,0.941548384,57.54020827,-5.089857413e-05,3.243120074e-06,1]},
+    {"index": 2, "features": 1200, "to_anchor": [0.5821530516,0.006649140955,2595.579337,-0.1496983461,0.93511118,135.0054718,-0.000108057723,4.337054606e-07,1]}
+  ],
+  "pairs": [
+    {"a": 0, "b": 1, "matches": 364, "inliers": 203, "rmse_px": 1.716198428, "accepted": true},
+    {"a": 0, "b": 2, "matches": 158, "inliers": 87, "rmse_px": 1.777503555, "accepted": true},
+    {"a": 1, "b": 2, "matches": 459, "inliers": 174, "rmse_px": 1.83751488, "accepted": true}
+  ]
+}
